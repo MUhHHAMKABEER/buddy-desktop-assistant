@@ -15,6 +15,7 @@ voice speaks, all on this PC. General questions are sent as text to Groq (ai.py)
 from __future__ import annotations
 
 import ctypes
+import io
 import json
 import math
 import os
@@ -37,10 +38,14 @@ import sounddevice as sd
 
 import agent
 import ai
+import camera
 import commands
+import hearing
+import power
+import windows
 import reminders
 import screen
-from assistant import TARGET_RATE, Assistant, log, single_instance
+from assistant import TARGET_RATE, Assistant, log, single_instance, HALLUCINATIONS
 from hands import Hands
 from paster import paste_text
 
@@ -92,6 +97,11 @@ SOUND_DEFS = {
     "blink":  [(2400, 2200, .018, .08, "sine")],
     "servo":  [(160, 240, .14, .28, "servo")],
     "drop":   [(140, 60, .09, .45, "sine")],
+    "laugh":  [(880, 700, .07, .36, "sine"), (0, 0, .04, 0, "silence")] * 2 + [(980, 760, .07, .36, "sine"),
+               (0, 0, .04, 0, "silence"), (820, 600, .12, .36, "sine")],
+    "love":   [(660, 880, .14, .3, "sine"), (880, 1175, .14, .3, "sine"), (1175, 1320, .22, .3, "sine")],
+    "surprised": [(420, 1600, .16, .4, "sine")],
+    "shy":    [(900, 820, .1, .22, "sine"), (0, 0, .05, 0, "silence"), (980, 900, .14, .2, "sine")],
     "typed":  [(1200, 1200, .04, .3, "sine"), (1600, 1600, .05, .3, "sine")],
 }
 
@@ -163,6 +173,8 @@ class Voice:
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
             encoding="utf-8", env=env, creationflags=subprocess.CREATE_NO_WINDOW)
         self.on_start, self.on_done = on_start, on_done
+        self.cfg = cfg
+        self.gen, self.queued = 0, deque()          # which sentences are still wanted
         self.speaking = False
         self.quiet_until = 0.0
         threading.Thread(target=self._reader, daemon=True).start()
@@ -170,6 +182,10 @@ class Voice:
     def _reader(self) -> None:
         for line in self.proc.stdout:
             if line.strip() != "done":
+                continue
+            mine = self.queued.popleft() if self.queued else self.gen
+            if mine != self.gen:                  # cut off before it was even played
+                self.speaking = bool(self.queued)
                 continue
             try:
                 with wave.open(str(self.wav)) as w:
@@ -181,13 +197,52 @@ class Voice:
                 sd.wait()
             except Exception as e:
                 log(f"Voice failed: {type(e).__name__}: {e}")
+            if mine != self.gen:
+                log("Speech cut off")
+                self.speaking = False
+                continue
             log("Finished speaking")
             self.speaking = False
             self.quiet_until = time.time() + 0.6
             self.on_done()
 
-    def say(self, text: str) -> None:
+    def stop(self) -> None:
+        self.gen += 1
+        self.quiet_until = 0.0
+        sd.stop()
+
+    def say(self, text: str, mood: str = "happy") -> None:
         self.speaking = True
+        threading.Thread(target=self._speak, args=(text, mood, self.gen), daemon=True).start()
+
+    def _speak(self, text: str, mood: str, mine: int) -> None:
+        """The natural online voice if it is available, else Windows' voice."""
+        data = ai.speak(text, mood, self.cfg)
+        if mine != self.gen:                  # cut off while it was being made
+            self.speaking = False
+            return
+        if data is None:
+            self._say_local(text)
+            return
+        try:
+            with wave.open(io.BytesIO(data)) as w:
+                rate = w.getframerate()
+                a = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
+            self.on_start()
+            sd.play(a, rate)
+            sd.wait()
+        except Exception as e:
+            log(f"Voice failed: {type(e).__name__}: {e}")
+        self.speaking = False
+        if mine != self.gen:
+            log("Speech cut off")
+            return
+        log("Finished speaking")
+        self.quiet_until = time.time() + 0.6
+        self.on_done()
+
+    def _say_local(self, text: str) -> None:
+        self.queued.append(self.gen)
         try:
             self.proc.stdin.write(re.sub(r"\s+", " ", text) + "\n")
             self.proc.stdin.flush()
@@ -214,6 +269,52 @@ JOKES = [
     "Why did the robot go on holiday? It needed to recharge.",
     "I'm reading a book on anti-gravity. I can't put it down.",
 ]
+
+
+FEELINGS = [                                  # what you said -> how he feels about it
+    ("love", r"\b(?:i love you|love you|thank you|thanks|good job|well done|you(?:'re| are) (?:the best|great|amazing|awesome))\b"),
+    ("shy", r"\byou(?:'re| are) (?:so )?(?:cute|sweet|adorable|handsome|pretty)\b"),
+    ("sad", r"\b(?:you(?:'re| are) (?:so )?(?:stupid|useless|bad|dumb|slow|annoying)|i hate you|i(?:'m| am) (?:sad|tired|upset|stressed))\b"),
+    ("laugh", r"\b(?:ha ha|haha|hehe|lol|joke|make me laugh|funny)\b"),
+    ("surprised", r"\b(?:wow|oh my god|guess what|you won't believe|no way)\b"),
+]
+
+
+def feeling(said: str | None, reply: str, mood: str) -> str:
+    for name, pattern in FEELINGS:
+        if said and re.search(pattern, said.lower()):
+            return name
+    return "laugh" if re.search(r"\b(?:ha ha|haha|hehe)\b", reply.lower()) else mood
+
+
+VERBS = (r"(?:open|launch|start|search|google|find|look up|play|watch|click|double click|type|write|change|set|turn|"
+         r"keep|create|make|close|take|mute|unmute|switch|go to|show|lock|pause|scroll|select|press|send|read|check|"
+         r"remind|new tab|volume)\b")
+
+
+def split_steps(t: str, cfg: dict) -> tuple[str, str] | None:
+    """('chrome', 'search for x') from "open chrome and search for x", only when the first part really is an app."""
+    m = re.match(r"(?:open|launch|start|go to|switch to)(?: up)? (?:the |my )?(.+?)(?: app)?"
+                 r"(?: (?:and then|and|then|also|after that))+ (.+)$", t)
+    if not m or commands.parse(t, cfg).kind in ("url", "file", "folder", "keys"):   # one command already does it all
+        return None
+    app, rest = m.group(1), m.group(2)
+    first = commands.parse(f"open {app}", cfg)
+    if not (windows.find(app) or first.kind in ("app", "shortcut")):
+        return None
+    return app, rest
+
+
+def battery_state() -> tuple[int, bool] | None:
+    """(percent, plugged in), or None when Windows can't tell."""
+    class SPS(ctypes.Structure):
+        _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte),
+                    ("BatteryLifePercent", ctypes.c_ubyte), ("SystemStatusFlag", ctypes.c_ubyte),
+                    ("BatteryLifeTime", ctypes.c_ulong), ("BatteryFullLifeTime", ctypes.c_ulong)]
+    s = SPS()
+    if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s)) or s.BatteryLifePercent > 100:
+        return None
+    return s.BatteryLifePercent, s.ACLineStatus == 1
 
 
 def battery_text() -> str:
@@ -243,7 +344,11 @@ def friendly(action: commands.Action, ok: bool) -> str:
         if state.startswith("exists"):
             return f"You already have a folder called {name} {spot}."
         return f"Created the folder {name} {spot}."
+    if action.kind == "file" and ok:
+        return f"Opening {action.say[11:][:60]}."
     if action.kind == "unknown":
+        if action.target == "file":
+            return action.say
         if action.target == "folder":
             return "What should I call the folder? Say the name, or spell it."
         m = re.match(r"Couldn't find an app called '(.+)'", action.say)
@@ -268,6 +373,10 @@ def friendly(action: commands.Action, ok: bool) -> str:
 
 # words the name-listener often hears instead of "buddy"; accepted only after "hey/hi/ok" or said on their own
 SOUNDS_LIKE = r"(?:body|bodie|birdie|buddha|bunny|bobby)"
+
+
+def wants_stop(text: str) -> bool:
+    return bool(re.search(r"\bno\W+no\b|\bstop\W+stop\b|\bwait\W+wait\b|\bbuddy\W+(?:stop|wait)\b", text))
 
 
 def heard_name(text: str, wake_words: list[str]) -> bool:
@@ -297,13 +406,16 @@ class Buddy(Assistant):
         self.following = False
         self.said = None
         self.awaiting_folder = None
+        self.turn, self.local = 0, threading.local()
+        self.saying, self.say_timer = "", None
+        self.awaiting_screen = 0.0
         self.agent = None
         try:                                     # what was said last, kept across restarts
             self.mem = json.loads(MEMORY.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             self.mem = {}
         apps = ", ".join(dict.fromkeys(list(cfg.get("sites", {})) + list(cfg.get("apps", {}))))
-        self.prompt = (f"Voice commands for Buddy: open, search, set a timer, remind me, create a folder named, play, volume, screenshot, battery, time, "
+        self.prompt = (f"Voice commands for Buddy: open, search, Chrome, YouTube, MrBeast, video, downloads folder, camera, what am I holding, Claude app, Claude session, cloud storage, set a timer, remind me, create a folder named, play, volume, screenshot, battery, time, "
                        f"{apps}.")
         self.cap: list[np.ndarray] | None = None   # audio captured after waking
         self.cap_t0 = 0.0
@@ -321,6 +433,8 @@ class Buddy(Assistant):
             SetLogLevel(-1)
             self.vosk = Model(str(VOSK_MODEL))
             self.rec = KaldiRecognizer(self.vosk, TARGET_RATE)
+            # a second listener for while he is busy (full vocabulary: a tiny word list hears "no no" everywhere)
+            self.stopper = KaldiRecognizer(self.vosk, TARGET_RATE)
             threading.Thread(target=self.worker, daemon=True).start()
             from pynput import keyboard
             self.listener = keyboard.Listener(win32_event_filter=self.win32_filter)
@@ -391,6 +505,9 @@ class Buddy(Assistant):
                 preroll.append(a)
                 continue
             preroll.append(a)
+            if self.state in ("reply", "agent", "think"):        # busy: listen only for "no no no" / "stop stop"
+                self.listen_for_stop(a)
+                continue
             if self.state not in ("sleep", "idle") or self.voice.busy():
                 continue
             if loud:
@@ -419,6 +536,29 @@ class Buddy(Assistant):
                 self.start_capture(utt)
                 utt = []
 
+    def listen_for_stop(self, a: np.ndarray) -> None:
+        if self.stopper.AcceptWaveform((a * 32767).astype(np.int16).tobytes()):
+            text = json.loads(self.stopper.Result()).get("text", "")
+        else:
+            text = json.loads(self.stopper.PartialResult()).get("partial", "")
+        if wants_stop(text) and not wants_stop(self.saying):     # not his own voice saying it
+            self.stopper.Reset()
+            self.interrupt()
+
+    def interrupt(self) -> None:
+        """Drop what he is doing and take the next instruction."""
+        log("Interrupted by you")
+        self.turn += 1                    # anything still being worked out is thrown away
+        if self.say_timer:
+            self.say_timer.cancel()
+        self.voice.stop()
+        self.stop_task()
+        self.follow_up = self.sleep_after = False
+        self.saying = ""
+        self.ui.set(talking=False, pointer=None)
+        self.start_capture()
+        self.ui.set(bubble="Okay, stopping. I'm listening.")
+
     def start_capture(self, lead_in: list | None = None, follow: bool = False) -> None:
         self.following = follow                  # listening for the next question, no name needed
         self.cap = list(lead_in or [])
@@ -426,6 +566,7 @@ class Buddy(Assistant):
         self.cap_t0 = time.time()
         self.cap_speech = False
         self.cap_last_loud = self.cap_t0
+        self.cap_peak = 0.0
         self.state = "listen"
         if follow:
             self.sfx.play("listen")
@@ -438,10 +579,13 @@ class Buddy(Assistant):
     def capture_block(self, a: np.ndarray, now: float, loud: bool) -> None:
         self.cap.append(a)
         after_chirp = now - self.cap_t0 > 0.35   # ignore our own wake sound
-        if loud and after_chirp:
+        rms = float(np.sqrt(np.mean(a * a))) if len(a) else 0.0
+        if after_chirp:
+            self.cap_peak = max(self.cap_peak, rms)
+        if loud and after_chirp and rms > 0.25 * self.cap_peak:   # background noise after you stop doesn't count
             self.cap_speech = True
             self.cap_last_loud = now
-        if self.cap_speech and now - self.cap_last_loud > 1.2 or now - self.cap_t0 > 10:
+        if self.cap_speech and now - self.cap_last_loud > float(self.cfg.get("end_silence", 0.8)) or now - self.cap_t0 > 10:
             audio, self.cap = np.concatenate(self.cap), None
             self.state = "think"
             self.jobs.put(("task", None, audio))
@@ -459,6 +603,7 @@ class Buddy(Assistant):
     def worker(self) -> None:
         while True:
             kind, vk, payload = self.jobs.get()
+            self.local.turn = self.turn
             try:
                 if kind == "start":                      # push-to-talk key down
                     self.state = "hotkey"
@@ -481,7 +626,10 @@ class Buddy(Assistant):
                         self.task(self.transcribe(audio, "command"))
                 elif kind == "task":                     # spoken after the wake word
                     self.think()
-                    self.task(self.transcribe(payload, "command"))
+                    started = time.time()
+                    text = self.transcribe(payload, "command")
+                    log(f"Listened {len(payload) / 16000:.1f}s, understood in {time.time() - started:.1f}s")
+                    self.task(text)
             except Exception as e:
                 log(f"Error: {type(e).__name__}: {e}")
                 self.reply("Oops, something broke.", mood="sad", then_sleep=True)
@@ -547,19 +695,92 @@ class Buddy(Assistant):
 
     # ----------------------------------------------------------- using the cursor
     def start_task(self, task: str) -> None:
-        if self.agent is None:
-            self.agent = agent.Agent(self.cfg, Hands(), lambda at: self.ui.set(pointer=at), self.open_thing,
-                                     lambda words: self.ui.set(bubble=f"{words}... (Esc to stop)"), log)
+        self.make_agent()
         self.state = "agent"                        # not listening for his name while he works
         self.said = None
         self.sfx.play("think")
         self.ui.set(mood="think", bubble=f'Task: "{task}" (Esc to stop)')
 
+        turn = self.turn
+
         def work() -> None:
+            self.local.turn = turn
             end = self.agent.run(task)
             self.reply(end, mood="happy", then_sleep=True)
 
         threading.Thread(target=work, daemon=True).start()
+
+    def make_agent(self) -> None:
+        if self.agent is None:
+            self.agent = agent.Agent(self.cfg, Hands(), lambda at: self.ui.set(pointer=at), self.open_thing,
+                                     lambda words: self.ui.set(bubble=f"{words}... (Esc to stop)"), log)
+
+    def prepare(self) -> None:
+        """Do the slow lookups once, in the background, so the first request is fast."""
+        commands.load_apps()
+        if self.cfg.get("cursor_control", True):
+            self.make_agent()
+            self.agent.warm()
+        log("Ready for fast actions")
+
+    def open_session(self, t: str, app: str) -> None:
+        self.make_agent()
+        name = agent.session_name(t)
+        if not name:
+            win = windows.find(app)
+            if win:
+                windows.focus(win)
+            self.reply(f"{app} is up. Which session?" if win else f"Which session, and is {app} open?", follow_up=True)
+            return
+        self.state = "agent"
+        self.said = None
+        self.ui.set(mood="think", bubble=f"Finding {name}... (Esc to stop)")
+
+        turn = self.turn
+
+        def work() -> None:
+            self.local.turn = turn
+            started = time.time()
+            end = self.agent.open_session(app, name)
+            log(f"Session shortcut took {time.time() - started:.1f}s: {'done' if end else 'not sure, asking the AI'}")
+            if turn != self.turn:
+                return
+            if end is None:
+                self.start_task(f"{t}. {app} is already in front; click the right item in its sidebar.")
+            else:
+                self.reply(end, mood="happy", then_sleep=True)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def transcribe(self, audio: np.ndarray, mode: str = "dictation") -> str:
+        """Commands can use Groq's Whisper (faster and more accurate) if `cloud_speech` is on."""
+        if mode == "command" and self.cfg.get("cloud_speech", False) and len(audio) > 4000 and np.abs(audio).max() > 0.003:
+            text = ai.hear(audio, self.prompt, self.cfg)
+            if text is not None:
+                return "" if text.lower() in HALLUCINATIONS else text
+        return super().transcribe(audio, mode)
+
+    def do_steps(self, app: str, rest: str, whole: str) -> None:
+        """Bring up the app named first, then carry out what was said after it."""
+        running = windows.find(app)
+        if not (running and windows.focus(running)):
+            if not self.open_thing(app):
+                self.reply(f"Sorry, I couldn't open {app}.", mood="sad", follow_up=True)
+                return
+            end = time.time() + 10
+            while time.time() < end and not windows.find(app):
+                time.sleep(0.3)
+            running = windows.find(app)
+            if running:
+                windows.focus(running)
+        time.sleep(0.8)                              # let it be ready for typing or clicking
+        log(f"Step 1 done ({app}); next: '{rest}'")
+        if re.match(VERBS, rest):
+            self.task(rest)
+        elif commands.parse(f"open {rest}", self.cfg).kind in ("app", "shortcut", "url"):
+            self.task(f"open {rest}")
+        else:
+            self.start_task(whole)                   # anything else: work it out with the cursor
 
     def open_thing(self, name: str) -> bool:
         action = commands.parse(f"open {name}", self.cfg)
@@ -610,10 +831,22 @@ class Buddy(Assistant):
     def task(self, heard: str) -> None:
         text = re.sub(r"^\W*(?:(?:hey|hi|ok|okay)\W+)?(?:" + "|".join(map(re.escape, self.wake_words)) + r"|buddie|buddy|bud|" + SOUNDS_LIKE + r")\b\W*",
                       "", heard.strip(), flags=re.I)
+        text = re.sub(r"^(?:(?:no|stop|wait)\b\W*){2,}", "", text, flags=re.I)      # "no no no, open Chrome"
         # "get a drop of Buddy, repeat that": what matters comes after the name
         text = re.split(r"\bbuddy\b\W+(?=\w+\W+\w+)", text, flags=re.I)[-1]
+        # misheard words: repaired from the meaning of the sentence, unless it is already a clear command
+        text = hearing.fix(text, self.cfg)
+        clear = commands.parse(text, self.cfg)
+        quick = re.match(r"(?:open|switch to|go to)\b", commands.normalize(text)) is not None and (
+            windows.find(re.sub(r"^(?:open|switch to|go to)\b", "", commands.normalize(text))) is not None
+            or re.search(r"\b(?:session|chat|conversation)\b", text, re.I) is not None)
+        clear = quick or clear.kind in ("keys", "lock", "type")  # nothing to repair, or text you want typed as is
+        fixed = text if clear else hearing.fix(text, self.cfg, whole=True)
+        if fixed != text:
+            log(f"Understood as: '{fixed}'")
+        heard_words, text = hearing.fix(heard.strip(), self.cfg), fixed
         t = commands.normalize(text)
-        self.said = heard.strip() or None
+        self.said = (fixed if fixed != heard_words and fixed.lower() not in heard_words.lower() else heard_words) or None
         log(f"Task heard: '{heard}'")
         asked, self.awaiting_folder = self.awaiting_folder, None
         if t and asked and time.time() - asked[0] < 40:
@@ -637,6 +870,14 @@ class Buddy(Assistant):
         if self.following and re.fullmatch(r"(?:no|nope|no thanks|no thank you|nothing|nothing else|that's all|thats all|"
                                            r"that's it|stop|okay|ok|thanks|thank you)", t):
             self.reply("Okay.", mood="happy")
+            return
+
+        # ---- "open Chrome and ...": first the app, then the rest as its own request
+        dangling = r"(?:[\s,.]+(?:and then|and|then|also))+[\s,.]*$"         # "open Chrome, and..." cut short
+        t, text = re.sub(dangling, "", t), re.sub(dangling, "", text, flags=re.I)
+        steps = split_steps(t, self.cfg)
+        if steps:
+            self.do_steps(*steps, whole=text)
             return
 
         # ---- things that need the last message
@@ -669,6 +910,40 @@ class Buddy(Assistant):
             t = text.lower()
         self.remember(heard=text)
 
+        # ---- how long the screen stays on: set directly, no clicking
+        asked_minutes, self.awaiting_screen = time.time() - self.awaiting_screen < 30, 0.0
+        if power.about_screen_timeout(t) or asked_minutes and power.minutes_in(t + " minutes") is not None:
+            say = power.request(t, asked=asked_minutes)
+            if say.endswith("?"):
+                self.awaiting_screen = time.time()
+            self.reply(say, follow_up=True)
+            return
+
+        # something to open *inside* an app needs the cursor, not just a launch
+        if self.cfg.get("cursor_control", True) and re.match(r"(?:open|start|create|go to|show me|show|switch to)\b", t) \
+                and re.search(r"\b(?:session|chat|conversation)\b", t):
+            if re.match(r"(?:start|create)\b|.*\bnew (?:session|chat|conversation)\b", t):
+                self.start_task(t)
+            else:
+                self.open_session(t, "Claude")
+            return
+
+        # ---- what is open right now: asked straight from Windows, no AI
+        if re.search(r"\b(?:what|which)(?: apps?| programs?| windows?)?(?: all)? (?:is|are|do i have) (?:currently )?"
+                     r"(?:open|opened|running)\b", t) or re.fullmatch(r"(?:what's|whats|what is) open(?: right now)?", t):
+            self.reply(windows.summary(), follow_up=True)
+            return
+        m = re.fullmatch(r"(?:is|are) (.+?) (?:already )?(?:open|opened|running)", t)
+        if m:
+            self.reply(f"Yes, {m.group(1)} is open." if windows.find(m.group(1)) else f"No, {m.group(1)} is not open.",
+                       follow_up=True)
+            return
+        m = re.fullmatch(r"(?:open|switch to|go to|show me|show|bring up) (?:the |my )?(.+?)(?: app| application| window)?", t)
+        running = windows.find(m.group(1)) if m else None
+        if running and windows.focus(running):          # already open: switch, don't launch it again
+            self.reply(f"{running['app']} is up.", mood="happy", follow_up=True)
+            return
+
         job = re.match(r"(?:(?:can|could) you )?(?:(?:control|use|take control of|take over) (?:my |the |your )?"
                        r"(?:own )?(?:cursor|mouse|computer|laptop|screen)|take control)\b[ ,.]*(?:and |to )?(.*)$", t)
         click = re.match(r"(?:double )?click(?: on)? (.+)$", t)
@@ -686,6 +961,28 @@ class Buddy(Assistant):
         if re.search(r"\b(?:move|go|jump|switch|come|shift)\b.*\b(?:screen|monitor|display)\b|^come back$", t) \
                 and re.search(r"\b(?:next|other|second|first|previous|another|main|laptop|left|right|back)\b", t):
             self.move_screen(t)
+            return
+
+        # ---- the laptop camera: one photo, only when asked
+        if self.cfg.get("camera_look", True) and re.search(
+                r"\b(?:camera|webcam)\b.*\b(?:see|look|show|there|front)\b|\b(?:see|look|check|use|open)\b.*\b(?:camera|webcam)\b"
+                r"|\bwhat am i (?:holding|wearing)\b|\bcan you see me\b|^see me\b|\bhow do i look\b|^look at me\b|\bwhat(?:'s| is) in my hand\b", t):
+            log("Looking through the camera")
+            self.ui.set(bubble="Looking through your camera...")
+            try:
+                photo = camera.grab(self.cfg)
+            except camera.TooDark:
+                log("Camera picture is black")
+                self.reply("I only see black. Is the camera cover closed, or is it very dark?", mood="sad", follow_up=True)
+                return
+            except OSError as e:
+                log(f"Camera failed: {e}")
+                self.reply("I can't open the camera. Another app may be using it.", mood="sad", follow_up=True)
+                return
+            ok, say = ai.look(text, photo, self.cfg, camera=True)
+            if ok:
+                self.remember(chat=(self.mem.get("chat", []) + [[text, say]])[-4:])
+            self.reply(say, mood="happy" if ok else "sad", follow_up=True)
             return
 
         if self.cfg.get("screen_look", True) and re.search(
@@ -714,10 +1011,16 @@ class Buddy(Assistant):
             (r"^(?:what can you do|help me|help)$",
              lambda: ("I can open apps and websites, search Google or YouTube, change the volume, control music, "
                       "take screenshots, tell the time, and type for you.", "happy", False)),
+            (r"^(?:wow|oh wow|oh my god|no way)(?: buddy)?$", lambda: ("I know, right?", "surprised", True)),
+            (r"^i love you(?: buddy)?$|^love you(?: buddy)?$", lambda: ("Aww, I love you too!", "love", True)),
+            (r"^you(?:'re| are) (?:so )?(?:cute|sweet|adorable)(?: buddy)?$", lambda: ("Oh, stop it. You're making me blush.", "shy", True)),
+            (r"^you(?:'re| are) (?:so )?(?:stupid|useless|bad|dumb|slow|annoying)(?: buddy)?$", lambda: ("Aw. I'm sorry. I'll try to do better.", "sad", True)),
+            (r"^i(?:'m| am) (?:so )?(?:sad|tired|upset|stressed)(?: today)?$", lambda: ("I'm sorry to hear that. I'm right here with you.", "sad", True)),
+            (r"^(?:ha ha|haha|hehe|that's funny|that was funny)(?: buddy)?$", lambda: ("Hehe, I'm glad you liked it!", "laugh", True)),
             (r"^(?:thank you|thanks|thank u|good job|well done|nice)(?: buddy)?$",
              lambda: (random.choice(["You're welcome!", "Any time!", "Happy to help!"]), "happy", False)),
             (r"\bhow are you\b", lambda: ("All systems running smoothly. What can I do for you?", "happy", True)),
-            (r"\b(?:joke|make me laugh|something funny)\b", lambda: (random.choice(JOKES), "happy", False)),
+            (r"\b(?:joke|make me laugh|something funny)\b", lambda: (random.choice(JOKES) + " Ha ha!", "laugh", False)),
             (r"^(?:hi|hello|hey|yo|hiya|good (?:morning|afternoon|evening))(?: buddy| there)?$",
              lambda: ("Hello! What can I do for you?", "wave", True)),
         ]
@@ -736,7 +1039,13 @@ class Buddy(Assistant):
         if action.kind == "unknown" and action.target == "folder":
             where = re.search(r"\b(documents|downloads)\b", text, re.I)
             self.awaiting_folder = (time.time(), where.group(1).lower() if where else "desktop")
-        if action.kind == "unknown" and not action.target.startswith("folder") \
+        # several steps in one sentence that no single command covers: do them with the cursor
+        if action.kind == "unknown" and self.cfg.get("cursor_control", True) \
+                and re.match(r"(?:open|go to|launch|start)\b.+\b(?:and|then)\b.+", t) \
+                or action.say.startswith("Couldn't find an app") and re.search(r"\b(?:and|then) (?:\w+ )?(?:click|type|write|open|send|select|scroll)\b", t):
+            self.start_task(text)
+            return
+        if action.kind == "unknown" and not action.target.startswith(("folder", "file")) \
                 and not action.say.startswith("Couldn't find an app") and self.cfg.get("ai_answers", True):
             if self.following and len(t.split()) < 3:    # a stray word or two: don't send it anywhere
                 self.ignore()
@@ -769,21 +1078,28 @@ class Buddy(Assistant):
     # ----------------------------------------------------------- talking / sleeping
     def reply(self, text: str, mood: str = "happy", follow_up: bool = False, then_sleep: bool = False,
               speak: bool | None = None) -> None:
+        if getattr(self.local, "turn", self.turn) != self.turn:      # you cut him off: this answer is stale
+            return
         self.state = "reply"
+        if mood == "happy":
+            mood = feeling(self.said or self.mem.get("heard"), text, mood)
+        self.saying = text.lower()
         log(f"Reply ({mood}): {text}")
         self.follow_up = follow_up
         self.sleep_after = then_sleep
         self.sleep_requested = False
         if mood != "wave" and text != "Okay.":
             self.remember(reply=text)
-        self.sfx.play({"happy": "happy", "wave": "happy", "sad": "sad"}.get(mood, "listen"))
+        self.sfx.play({"wave": "happy"}.get(mood, mood if mood in SOUND_DEFS else "listen"))
         said, self.said = self.said, None
-        self.ui.set(mood=mood, bubble=f'You: "{said}"\n\n{text}' if said else text, effect={"happy": "hop", "wave": "hop", "sad": "shake"}.get(mood))
+        self.ui.set(mood=mood, bubble=f'You: "{said}"\n\n{text}' if said else text, effect={"happy": "hop", "wave": "hop", "sad": "shake", "surprised": "hop",
+                            "laugh": "bounce", "love": "hop"}.get(mood))
         if speak is None:
             speak = bool(self.cfg.get("speak_replies", True))
         if speak:
             # let the little sound finish first, then talk
-            threading.Timer(0.35, self.voice.say, args=(text,)).start()
+            self.say_timer = threading.Timer(0.35, self.voice.say, args=(text, mood))
+            self.say_timer.start()
         else:
             threading.Timer(1.6, self._speech_done).start()
 
@@ -845,6 +1161,7 @@ class BuddyWindow:
         dpi = ctypes.windll.user32.GetDpiForSystem() / 96
         self.ui_f = dpi                                 # bubble text and padding
         self.f = max(0.6, dpi * 0.75)                    # z's, dots, hops
+        self.look = cfg.get("look", "keeper")
         self.load_sprites(round(cursor_height(dpi) * float(cfg.get("buddy_cursor_times", 2.5))))
         sw, sh = self.sprites["sleep"].width(), self.sprites["sleep"].height()
         self.top_pad = int(48 * self.f)                # room for z's, dots and hops
@@ -862,8 +1179,8 @@ class BuddyWindow:
         self.img = self.cv.create_image(self.side_pad, self.top_pad, anchor="nw", image=self.sprites["sleep"])
         self.fx: list[int] = []
         px = lambda part: -max(8, round(self.screen_w * part))      # negative = size in pixels
-        self.clock = self.cv.create_text(0, 0, fill="#FFFFFF", font=("Segoe UI", px(0.31), "bold"), state="hidden")
-        self.ampm = self.cv.create_text(0, 0, fill="#D3E0F5", font=("Segoe UI", px(0.17), "bold"), state="hidden")
+        self.clock = self.cv.create_text(0, 0, fill=self.clock_colours[0], font=("Segoe UI", px(0.31), "bold"), state="hidden")
+        self.ampm = self.cv.create_text(0, 0, fill=self.clock_colours[1], font=("Segoe UI", px(0.17), "bold"), state="hidden")
 
         import ctypes.wintypes as wt
         work = wt.RECT()
@@ -919,17 +1236,24 @@ class BuddyWindow:
         self.effect, self.effect_t = None, 0.0
         self.t0 = time.time()
         self.screen_check = time.time() + 3
+        self.battery, self.battery_at, self.battery_drawn = None, 0.0, None
         r.deiconify()
         r.after(30, self.tick)
 
     # sprites: drawn large from the character model once, then shrunk to the wanted height
     def load_sprites(self, height: int) -> None:
         from PIL import Image, ImageTk
-        master = ART / "sprites" / "1.5"
+        look = self.look
+        master = ART / "sprites" / ("keeper" if look == "keeper" else "1.5")
         if not (master / "clock.png").exists():
             sys.path.insert(0, str(ART))
-            import make_sprites
-            make_sprites.render(master, 1.5)
+            if look == "keeper":
+                import make_keeper
+                make_keeper.render(master)
+            else:
+                import make_sprites
+                make_sprites.render(master, 1.5)
+        meta = json.loads((master / "meta.json").read_text(encoding="utf-8")) if (master / "meta.json").exists() else {}
         frames = {}
         for p in master.glob("*.png"):
             im = Image.open(p).convert("RGBA")
@@ -941,13 +1265,21 @@ class BuddyWindow:
         stand = frames["awake"].getbbox()
         k = height / (stand[3] - stand[1])                  # standing robot = exactly `height` pixels
         line, key = (34, 42, 58), (255, 0, 254)
-        screen = [(x, y) for y in range(frames["clock"].height) for x in range(frames["clock"].width)
-                  if all(abs(c - s) < 16 for c, s in zip(frames["clock"].getpixel((x, y))[:3], (78, 108, 158)))]
-        xs, ys = sorted(p[0] for p in screen), sorted(p[1] for p in screen)
-        lo, hi = len(screen) // 100, -1 - len(screen) // 100        # ignore a few stray pixels
-        self.screen_x = ((xs[lo] + xs[hi]) / 2 - crop[0]) * k      # where the time goes
-        self.screen_y = ((ys[lo] + ys[hi]) / 2 - crop[1]) * k
-        self.screen_w = (xs[hi] - xs[lo]) * k
+        self.lantern = None
+        self.clock_colours = meta.get("clock", "#FFFFFF"), meta.get("ampm", "#D3E0F5")
+        if meta:                                            # where the time and the battery go
+            fx, fy, fw = meta["face"]
+            self.screen_x, self.screen_y, self.screen_w = (fx - crop[0]) * k, (fy - crop[1]) * k, fw * k
+            x0, y0, x1, y1 = meta["lantern"]
+            self.lantern = ((x0 - crop[0]) * k, (y0 - crop[1]) * k, (x1 - crop[0]) * k, (y1 - crop[1]) * k)
+        else:
+            screen = [(x, y) for y in range(frames["clock"].height) for x in range(frames["clock"].width)
+                      if all(abs(c - s) < 16 for c, s in zip(frames["clock"].getpixel((x, y))[:3], (78, 108, 158)))]
+            xs, ys = sorted(p[0] for p in screen), sorted(p[1] for p in screen)
+            lo, hi = len(screen) // 100, -1 - len(screen) // 100        # ignore a few stray pixels
+            self.screen_x = ((xs[lo] + xs[hi]) / 2 - crop[0]) * k      # where the time goes
+            self.screen_y = ((ys[lo] + ys[hi]) / 2 - crop[1]) * k
+            self.screen_w = (xs[hi] - xs[lo]) * k
         self.sprites = {}
         for name, im in frames.items():
             im = im.crop(crop)
@@ -956,6 +1288,9 @@ class BuddyWindow:
             out.putdata([tuple(int(c * a / 255 + l * (1 - a / 255)) for c, l in zip((r, g, b), line))
                          if a >= 110 else key for r, g, b, a in im.get_flattened_data()])
             self.sprites[name] = ImageTk.PhotoImage(out, master=self.root)
+        for name, stand_in in (("laugh", "happy"), ("laugh2", "happy2"), ("love", "happy"), ("surprised", "listen"),
+                               ("shy", "happy")):                   # looks without these faces
+            self.sprites.setdefault(name, self.sprites[stand_in])
 
     @staticmethod
     def _no_activate(w) -> None:
@@ -1093,6 +1428,8 @@ class BuddyWindow:
             p = (now - self.effect_t)
             if self.effect == "hop" and p < 0.35:
                 dy -= 16 * f * math.sin(math.pi * p / 0.35)
+            elif self.effect == "bounce" and p < 1.4:           # shaking with laughter
+                dy -= 6 * f * abs(math.sin(p * 14)) * (1 - p / 1.4)
             elif self.effect == "shake" and p < 0.5:
                 dx += 4 * f * math.sin(p * 55) * (1 - p / 0.5)
             elif p > 0.6:
@@ -1104,13 +1441,18 @@ class BuddyWindow:
             face = "talk" if int(t * 8) % 2 == 0 else "talk2"
             if self.mood in ("happy", "wave") and since < 1.2:
                 face = self.mood
+            elif self.mood in ("laugh", "love", "surprised", "shy", "sad") and since < 2.2:
+                face = "laugh2" if self.mood == "laugh" and int(t * 6) % 2 else self.mood
         elif self.mood == "wave":                       # waving hello
             face = "wave" if int(since * 5) % 2 == 0 else "wave2"
+        elif self.mood == "laugh":
+            face = "laugh" if int(since * 6) % 2 == 0 else "laugh2"
         elif self.mood == "happy" and since < 1.5:      # little celebration
             face = "happy" if int(since * 6) % 2 == 0 else "happy2"
         standby = face in ("awake", "blink", "sleep")          # nothing to do: be a clock
         if standby:
             face = "clock"
+        self._draw_battery(standby, dx, dy)
         stamp = datetime.now()
         for item, text, off in ((self.clock, stamp.strftime("%I:%M").lstrip("0"), -0.08),
                                 (self.ampm, stamp.strftime("%p"), 0.2)):
@@ -1122,6 +1464,49 @@ class BuddyWindow:
         self._draw_fx(t)
         self.root.after(33, self.tick)
 
+    def _draw_battery(self, show: bool, dx: float, dy: float) -> None:
+        """The little screen he holds on standby: laptop battery, with a bolt while charging."""
+        now = time.time()
+        if now > self.battery_at:
+            self.battery_at, self.battery = now + 5, battery_state()
+        state = (show, self.battery, dx, dy)
+        if state == self.battery_drawn:
+            return
+        self.battery_drawn = state
+        cv = self.cv
+        cv.delete("battery")
+        if not show or self.battery is None:
+            return
+        pct, charging = self.battery
+        if self.lantern:                                          # written on the lantern glass
+            x0, y0, x1, y1 = self.lantern
+            x0, x1, y0, y1 = x0 + self.side_pad + dx, x1 + self.side_pad + dx, y0 + self.top_pad + dy, y1 + self.top_pad + dy
+            w, cx, cy = x1 - x0, (x0 + x1) / 2, (y0 + y1) / 2
+            colour = "#2F7D32" if charging or pct > 50 else "#9A5B00" if pct > 20 else "#B3261E"
+            cv.create_text(cx, cy - w * 0.08, text=f"{pct}%", fill=colour, tags="battery",
+                           font=("Segoe UI", -max(9, round(w * 0.36)), "bold"))
+            y, left, right = cy + w * 0.27, x0 + w * 0.2, x1 - w * 0.2
+            bar = max(2, round(w * 0.09))
+            cv.create_line(left, y, right, y, fill="#B9A24A", width=bar, tags="battery")
+            cv.create_line(left, y, left + (right - left) * max(pct, 3) / 100, y, fill=colour, width=bar, tags="battery")
+            if charging:
+                cv.create_text(cx, y0 + w * 0.12, text="\u26a1", fill=colour, tags="battery",
+                               font=("Segoe UI", -max(8, round(w * 0.2)), "bold"))
+            return
+        u = self.screen_w / 132                                   # pixels per unit of the robot model
+        cx = self.side_pad + dx + self.screen_x
+        cy = self.top_pad + dy + self.screen_y + 104 * u          # at hand height
+        w, h = 82 * u, 46 * u
+        cv.create_rectangle(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, fill="#222A3A", outline="#6F7E97",
+                            width=max(1, round(2 * u)), tags="battery")
+        colour = "#5BD97A" if charging or pct > 50 else "#F2B84B" if pct > 20 else "#F26B5E"
+        cv.create_text(cx, cy - 4 * u, text=f"{'\u26a1' if charging else ''}{pct}%", fill=colour,
+                       font=("Segoe UI", -max(9, round(w * 0.27)), "bold"), tags="battery")
+        left, right, y = cx - w * 0.38, cx + w * 0.38, cy + h * 0.30
+        cv.create_line(left, y, right, y, fill="#46536F", width=max(2, round(4 * u)), tags="battery")
+        cv.create_line(left, y, left + (right - left) * max(pct, 3) / 100, y, fill=colour,
+                       width=max(2, round(4 * u)), tags="battery")
+
     def _draw_fx(self, t: float) -> None:
         cv, f = self.cv, self.f
         for i in self.fx:
@@ -1129,6 +1514,18 @@ class BuddyWindow:
         self.fx = []
         hx = self.side_pad + int(self.sw * 0.55)     # above the head
         hy = self.top_pad + int(6 * f)
+        since = time.time() - self.mood_t
+        if self.mood == "love" and since < 3:          # little hearts floating up
+            for k in range(3):
+                y = hy + 20 * f - ((since * 30 + k * 14) % 40) * f
+                x = hx + (k - 1) * 16 * f
+                r = 4 * f
+                self.fx += [cv.create_oval(x - r, y - r, x, y, fill="#FF7A9C", outline=""),
+                            cv.create_oval(x, y - r, x + r, y, fill="#FF7A9C", outline=""),
+                            cv.create_polygon(x - r, y - r / 2, x + r, y - r / 2, x, y + r, fill="#FF7A9C")]
+        elif self.mood == "surprised" and since < 1.5:
+            self.fx.append(cv.create_text(hx + 24 * f, hy, text="!", fill="#FFD54A",
+                                          font=("Segoe UI", -int(26 * f), "bold")))
         if self.mood == "think":
             for k in range(3):                         # thinking dots
                 on = int(t * 4) % 4 > k
@@ -1166,6 +1563,7 @@ def main() -> None:
     k.SetPriorityClass(k.GetCurrentProcess(), 0x8000)  # ABOVE_NORMAL
     b = Buddy(cfg)
     threading.Thread(target=b.boot, daemon=True).start()
+    threading.Thread(target=b.prepare, daemon=True).start()
     b.ui.run()
 
 

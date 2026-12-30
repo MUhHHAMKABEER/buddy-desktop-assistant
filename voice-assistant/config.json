@@ -1,6 +1,6 @@
 {
   "dictation_model": "base.en",
-  "command_model": "base.en",
+  "command_model": "tiny.en",
   "cpu_threads": 4,
   "dictation_key": "right_alt",
   "command_key": "right_ctrl",
@@ -50,14 +50,14 @@
     "buddy"
   ],
   "voice": "Microsoft David Desktop",
-  "voice_rate": -2,
-  "voice_pitch": 1.35,
-  "voice_robot": 0.3,
+  "voice_rate": 0,
+  "voice_pitch": 1.12,
+  "voice_robot": 0.05,
   "speak_replies": true,
   "sounds": true,
   "mic_gate": 0.006,
   "beam_size": 5,
-  "buddy_cursor_times": 5,
+  "buddy_cursor_times": 6,
   "mic_gate_max": 0.015,
   "follow_up_seconds": 7,
   "ai_answers": true,
@@ -68,5 +68,23 @@
   "groq_env_file": ".env",
   "screen_look": true,
   "vision_model": "qwen/qwen3.8-27b",
-  "cursor_control": true
+  "cursor_control": true,
+  "fix_hearing": true,
+  "my_words": [
+    "Claude",
+    "Claude app",
+    "cloud",
+    "session",
+    "Buddy",
+    "MrBeast",
+    "YouTube",
+    "Chrome"
+  ],
+  "end_silence": 0.8,
+  "look": "keeper",
+  "camera": "HP HD Camera",
+  "camera_look": true,
+  "cloud_speech": false,
+  "natural_voice": true,
+  "natural_voice_name": "troy"
 }

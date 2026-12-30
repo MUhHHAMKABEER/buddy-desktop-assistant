@@ -16,7 +16,7 @@ import make_sheet as ms  # noqa: E402
 
 # sprite name -> (screen face, arm pose)
 FRAMES = {
-    "clock": ("clock", "rest"), "sleep": ("sleep", "sleep"), "awake": ("awake", "rest"), "blink": ("blink", "rest"),
+    "clock": ("clock", "hold"), "sleep": ("sleep", "sleep"), "awake": ("awake", "rest"), "blink": ("blink", "rest"),
     "listen": ("listen", "listen"), "think": ("think", "think"),
     "happy": ("happy", "happy"), "happy2": ("happy", "happy2"), "sad": ("sad", "sad"),
     "talk": ("talk", "talk"), "talk2": ("awake", "talk"),

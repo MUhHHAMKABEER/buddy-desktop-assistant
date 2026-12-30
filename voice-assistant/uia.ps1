@@ -35,7 +35,7 @@ while ($null -ne [Console]::In.ReadLine()) {
   try {
     $h = [B.U]::GetForegroundWindow()
     $win = $A::FromHandle($h).Current
-    $items = @(Get-Items $h 'window' 90) + @(Get-Items ([B.U]::FindWindow('Shell_TrayWnd', $null)) 'taskbar' 20)
+    $items = @(Get-Items $h 'window' 130) + @(Get-Items ([B.U]::FindWindow('Shell_TrayWnd', $null)) 'taskbar' 20)
     $out = @{ title = $win.Name; class = $win.ClassName; items = $items }
   } catch { $out = @{ title = ''; class = ''; items = @(); error = "$_" } }
   [Console]::Out.WriteLine((ConvertTo-Json $out -Compress -Depth 4)); [Console]::Out.Flush()

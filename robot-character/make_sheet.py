@@ -293,6 +293,7 @@ def pose_arm(upper, lower, s, u, d):
 REST = ((0, -1, 0), (0, -1, 0))
 POSES = {  # (upper-arm direction, forearm direction) per arm; +1 = robot's left (the arm nearer the viewer)
     "rest":   {},
+    "hold":   {1: ((0.16, -1, 0.12), (-0.8, -0.05, 0.6)), -1: ((0.16, -1, 0.12), (-0.8, -0.05, 0.6))},  # little screen in both hands
     "sleep":  {1: ((0.08, -1, 0.12), (0.05, -1, 0.2)), -1: ((-0.08, -1, 0.12), (-0.05, -1, 0.2))},
     "listen": {1: ((0.91, 0.42, 0.05), (0.22, 0.97, 0.12))},                  # hand cupped at the ear
     "think":  {1: ((-0.55, -0.6, 0.6), (-0.75, 0.62, 0.25))},                 # hand on the chin

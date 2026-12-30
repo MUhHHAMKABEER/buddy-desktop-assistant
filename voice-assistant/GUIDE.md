@@ -65,7 +65,7 @@ Double-click **Start Buddy.cmd**. A tiny 2D robot stands in the bottom-right cor
 
 Settings in config.json: `wake_words`, `voice` ("Microsoft David Desktop" or "Microsoft Zira Desktop"),
 `voice_rate`, `voice_pitch` (higher = smaller robot), `voice_robot` (0 = plain, 0.6 = very metallic), `speak_replies`, `sounds`, `buddy_cursor_times` (height compared with your mouse arrow), `mic_gate`, `mic_gate_max`.
-On standby he stands completely still and his face shows the time.
+On standby he stands completely still, his face shows the time and he holds a little screen with your battery level (⚡ while charging).
 Only one of Buddy / the plain voice assistant can run at a time.
 The name is heard by Vosk (models/vosk-model-small-en-us-0.15, offline).
 His pictures are drawn from robot-character/make_sheet.py by robot-character/make_sprites.py.
@@ -96,3 +96,31 @@ for lofi", "click on Settings". Buddy's own orange pointer shows where he is goi
 Stop him with **Esc**, by moving your mouse, or by clicking him. He points at but never presses buttons that send,
 delete, pay, publish or install, and does not type into password boxes or terminals. The names of the buttons in
 your active window are sent to Groq to choose each step. Set `cursor_control` to false to turn it off.
+
+**Misheard words:** unless a sentence is a simple control (volume, lock, "type ..."), its text goes to Groq to repair words that
+were misheard, using the meaning. Add names and terms you use to `my_words` in config.json. Set `fix_hearing`
+to false to turn this off. Dictation is never sent.
+
+**Camera:** "what do you see on the camera", "what am I holding", "how do I look". He takes one photo, sends it to
+Groq to describe it, and does not save it. Set `camera_look` to false to turn this off.
+
+**Look:** `look` in config.json is `keeper` (hooded lantern-keeper, time in the hood, battery on the lantern) or
+`robot`.
+
+**Files:** "open the holiday part 1 video from downloads", "play the latest video", "open the project report pdf".
+Only videos, pictures, music and documents are opened by voice, never programs.
+
+**Better hearing (off by default):** set `cloud_speech` to true to have your spoken commands turned into text by
+Groq's Whisper. The recording of each command is then sent to Groq.
+
+**Cutting him off:** say "no no no", "stop stop" or "Buddy, stop" while he is talking or working. He stops and
+listens. With speakers, say it loudly enough to be heard over his voice.
+
+**Natural voice:** with `natural_voice` on, replies are spoken by Groq's Orpheus (the reply text is sent to Groq).
+Accept the model's terms once in the Groq console; until then, or when the free limit is used up, the Windows voice
+is used.
+
+**Screen timeout:** "change the screen time to ten minutes", "keep my screen on for half an hour", "never turn off
+the screen".
+
+**Start with Windows:** run `autostart.ps1` once; `autostart.ps1 -Remove` turns it off.

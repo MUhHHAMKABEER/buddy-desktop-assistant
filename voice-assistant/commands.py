@@ -10,11 +10,15 @@ import difflib
 import os
 import re
 import subprocess
+import threading
 import time
 import urllib.parse
 import webbrowser
 from dataclasses import dataclass
 from pathlib import Path
+
+import files
+import windows
 
 
 @dataclass
@@ -134,6 +138,48 @@ def find_folder(name: str) -> Path | None:
     return found[close[0]] if close else None
 
 
+_apps: dict[str, str] = {}
+_apps_ready = threading.Event()
+
+
+def load_apps() -> None:
+    """Read the Start menu's app list once. Slow (about 15 s), so Buddy does it when he starts."""
+    script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-StartApps | ForEach-Object { $_.Name + [char]9 + $_.AppID }"
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", timeout=90, creationflags=subprocess.CREATE_NO_WINDOW).stdout
+        _apps.update((n.lower(), i) for n, _, i in (line.partition("\t") for line in out.splitlines()) if i)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    _apps_ready.set()
+
+
+def store_app(name: str) -> str | None:
+    """Start-menu id of an installed app with exactly this name (finds Store apps that have no shortcut)."""
+    if not _apps_ready.is_set():
+        threading.Thread(target=load_apps, daemon=True).start()
+        _apps_ready.wait(60)
+    return _apps.get(name)
+
+
+def open_file(t: str) -> Action | None:
+    """A video, photo or document of yours, asked for by name."""
+    asked = files.parse_request(t)
+    if not asked:
+        return None
+    words, kind, folder = asked
+    roots = [user_folder(w) for w in ([folder] if folder else ["downloads", "documents", "desktop"])]
+    path = files.find(words, kind, roots)
+    if path:
+        return Action("file", str(path), f"Open file: {path.stem}")
+    if kind is None and folder is None:
+        return None                          # "play ..." with no such file: leave it to the other commands
+    named = " ".join(words)
+    what = {"audio": "song", None: "file"}.get(kind, kind)
+    return Action("unknown", "file", f"I couldn't find a {what}{' called ' + named if named else ''}"
+                                     f"{' in ' + folder if folder else ''}.")
+
+
 def parse(text: str, cfg: dict) -> Action:
     t = normalize(text)
     apps: dict = cfg.get("apps", {})
@@ -141,6 +187,21 @@ def parse(text: str, cfg: dict) -> Action:
 
     if not t:
         return Action("unknown", say="(heard nothing)")
+
+    t = re.sub(r"^(open (?:up )?(?:my |the )?(?:downloads|documents|desktop)) folder$", r"\1", t)
+    # "open chrome and search for ..." is one request: the search opens the browser anyway
+    spoken = t
+    t = re.sub(r"^open (?:up )?(?:the )?(?:google )?(?:chrome|edge|browser)(?: browser)?(?: and)? "
+               r"(?=(?:search|google|look up|find|play|watch|youtube)\b)", "", t)
+    t = re.sub(r"^(?:open|go to) youtube(?: and)? (?:search(?: for)?|find|play|watch|look up) ", "search youtube for ", t)
+    m = re.match(r"^(?:search|google|look up|find|play|watch)(?: me)?(?: for)? (.*\byoutube\b.*\bvideos?\b.*|.*\bvideos?\b.*\bon youtube)$", t)
+    if m:
+        query = re.sub(r"\b(?:on youtube|youtube|videos?|the|a|an)\b", " ", m.group(1))
+        return _search("youtube", " ".join(query.split()) or "videos")
+
+    if t != spoken and re.match(r"(?:search|google|look up|find)\b.*\bvideos?$", t):     # "... and search for a video"
+        query = re.sub(r"^(?:search|google|look up|find)(?: for)?\b|\b(?:videos?|the|a|an)\b", " ", t)
+        return _search("youtube", " ".join(query.split()) or "videos")
 
     folder = new_folder(text.strip())
     if folder:
@@ -169,6 +230,9 @@ def parse(text: str, cfg: dict) -> Action:
         return Action("keys", "mute", "Mute / unmute")
     if re.fullmatch(r"(?:pause|play|resume|pause music|play music|pause the video|play the video)", t):
         return Action("keys", "play_pause", "Play / pause")
+    wanted = open_file(t)
+    if wanted:
+        return wanted
     if re.fullmatch(r"(?:next|next song|next track|skip|skip song)", t):
         return Action("keys", "next", "Next track")
     if re.fullmatch(r"(?:previous|previous song|previous track|go back a song)", t):
@@ -185,7 +249,12 @@ def parse(text: str, cfg: dict) -> Action:
         return Action("keys", "close_window", "Close the active window")
     if re.fullmatch(r"(?:switch (?:window|windows|app)|alt tab)", t):
         return Action("keys", "alt_tab", "Switch window")
-    if re.fullmatch(r"(?:new tab|open (?:a )?new tab)", t):
+    m = re.fullmatch(r"(?:(?:open|create|make|add|start|get)(?: me)?(?: up)? )?(?:a |the |another |one more )?new tab"
+                     r"(?: (?:on|in) (?:the |my )?(?:google )?(?:chrome|edge|browser))?(?: (?:and|then)(?: (.+))?)?", t)
+    if m:
+        then = re.match(r"(?:search(?: for)?|google|look up|find) (.+)", m.group(1) or "")
+        if then:
+            return _search("google", then.group(1))          # a search opens in its own new tab
         return Action("keys", "new_tab", "New tab")
 
     # --- type something ---
@@ -198,6 +267,10 @@ def parse(text: str, cfg: dict) -> Action:
     if m:
         name = m.group(1).strip()
         name = re.sub(r"\s+(?:website|site|web)$", "", name)
+        if name == "claude" and not re.search(r"\b(?:website|site|web)\b", t):
+            app_id = store_app(name)
+            if app_id:
+                return Action("app", f"explorer shell:AppsFolder\\{app_id}", "Open Claude")
         if name in sites:
             return Action("url", sites[name], f"Open {name}")
         if name in apps:
@@ -248,6 +321,8 @@ def run(action: Action) -> bool:
         parts = action.target.split(" ", 1)
         args = ["cmd", "/c", "start", "", parts[0]] + ([parts[1]] if len(parts) > 1 else [])
         subprocess.Popen(args, creationflags=subprocess.CREATE_NO_WINDOW)
+    elif k == "file":
+        os.startfile(action.target)          # files.py only ever returns media and documents
     elif k == "shortcut":
         os.startfile(action.target)
     elif k == "folder":
@@ -279,7 +354,13 @@ def run(action: Action) -> bool:
         elif t == "alt_tab":
             combo(Key.alt, Key.tab)
         elif t == "new_tab":
-            combo(Key.ctrl, "t")
+            browser = windows.find("chrome") or windows.find("edge")
+            if not browser:
+                webbrowser.open("about:blank")
+            elif windows.focus(browser):
+                combo(Key.ctrl, "t")
+            else:
+                return False
         else:
             return False
     elif k == "type":
