@@ -124,3 +124,22 @@ is used.
 the screen".
 
 **Start with Windows:** run `autostart.ps1` once; `autostart.ps1 -Remove` turns it off.
+
+**Asks first:** before closing a window, before a screen timeout that looks odd, and when he isn't sure what he
+heard. Answer "yes" or "no". **Undo:** "undo that" reverses a screen timeout, new folder (if still empty), reminder,
+volume, mute, typing or new tab.
+
+**Speaking up:** low or full battery, a break reminder after two hours, meetings ten minutes ahead, and Claude Code
+sessions that finish or ask a question. "Be quiet" / "you can talk again". He stays silent in full-screen apps.
+
+**Morning briefing:** the first time you use the laptop between 5 and 12, or say "brief me". For calendar and mail,
+fill in `voice-assistant/.env`:
+
+    CALENDAR_ICS_URL=    Google Calendar > calendar settings > Secret address in iCal format
+    GMAIL_ADDRESS=
+    GMAIL_APP_PASSWORD=  an app password from your Google account
+
+Mail and calendar text is kept out of the log and memory, and is spoken by the Windows voice on this PC.
+
+**Messaging a Claude session:** "tell the website session to run the tests". He types it into that session in the
+Claude app, reads it back and sends it only when you say "yes".

@@ -210,6 +210,49 @@ class Agent:
             self.running = False
             self.show(None)
 
+    def _front_session(self, name: str) -> dict | None:
+        """The Claude window's items, but only if the session showing is the one called `name`."""
+        view = self.screen.look()
+        title = view.get("title", "")
+        return view if "claude" in title.lower() and _squash(name) in _squash(title.rsplit(" — ", 1)[0]) else None
+
+    def write_to_session(self, name: str, message: str) -> str | None:
+        """Type a message into a Claude session's box without sending it. Returns a problem, or None."""
+        self.stop.clear()
+        win = windows.find("claude")
+        if not win or not windows.focus(win):
+            return "Open the Claude app first."
+        time.sleep(0.5)
+        view = self._front_session(name)
+        if view is None:
+            self.open_session("Claude", name)
+            time.sleep(1.5)
+            view = self._front_session(name)
+        if view is None:
+            return f"I couldn't find a Claude session called {name}."
+        box = next((i for i in view["items"] if i["type"] == "Edit" and i["name"] == "Prompt"), None)
+        if box is None:
+            return "I couldn't find the message box."
+        self.hands.remember_position()
+        self.show((box["x"], box["y"]))
+        time.sleep(0.3)
+        self.hands.click(box["x"], box["y"])
+        time.sleep(0.2)
+        self.hands.type(message)
+        self.show(None)
+        return None
+
+    def send_to_session(self, name: str) -> bool:
+        """Press Enter, after checking that the same session is still in front."""
+        win = windows.find("claude")
+        if not win or not windows.focus(win):
+            return False
+        time.sleep(0.4)
+        if self._front_session(name) is None:
+            return False
+        self.hands.press("enter")
+        return True
+
     def run(self, task: str) -> str:
         """Do the task; returns the sentence to say at the end."""
         self.stop.clear()

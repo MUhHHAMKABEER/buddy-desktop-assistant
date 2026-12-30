@@ -38,6 +38,9 @@ import sounddevice as sd
 
 import agent
 import ai
+import brief
+import proactive
+import watch
 import camera
 import commands
 import hearing
@@ -211,13 +214,13 @@ class Voice:
         self.quiet_until = 0.0
         sd.stop()
 
-    def say(self, text: str, mood: str = "happy") -> None:
+    def say(self, text: str, mood: str = "happy", private: bool = False) -> None:
         self.speaking = True
-        threading.Thread(target=self._speak, args=(text, mood, self.gen), daemon=True).start()
+        threading.Thread(target=self._speak, args=(text, mood, self.gen, private), daemon=True).start()
 
-    def _speak(self, text: str, mood: str, mine: int) -> None:
+    def _speak(self, text: str, mood: str, mine: int, private: bool = False) -> None:
         """The natural online voice if it is available, else Windows' voice."""
-        data = ai.speak(text, mood, self.cfg)
+        data = None if private else ai.speak(text, mood, self.cfg)       # private words are spoken on this PC
         if mine != self.gen:                  # cut off while it was being made
             self.speaking = False
             return
@@ -409,6 +412,7 @@ class Buddy(Assistant):
         self.turn, self.local = 0, threading.local()
         self.saying, self.say_timer = "", None
         self.awaiting_screen = 0.0
+        self.pending, self.undos, self.confidence = None, [], 0.0
         self.agent = None
         try:                                     # what was said last, kept across restarts
             self.mem = json.loads(MEMORY.read_text(encoding="utf-8"))
@@ -670,11 +674,17 @@ class Buddy(Assistant):
             return True
         if not reminders.is_request(t):
             return False
+        before = list(pending)
+
+        def cancel() -> str:
+            self.remember(timers=before)
+            return "Cancelled that reminder."
         got = reminders.parse(t, now)
         if not got:
             self.reply("When? Say: remind me in ten minutes to drink water.", follow_up=True)
             return True
         due, label = got
+        self.undos.append(cancel)
         self.remember(timers=sorted(pending + [{"due": due.timestamp(), "label": label}], key=lambda x: x["due"]))
         wait = due.timestamp() - time.time()
         when = f"in {reminders.spoken(wait)}" if wait < 3 * 3600 else f"at {due.strftime('%I:%M %p').lstrip('0')}"
@@ -717,6 +727,8 @@ class Buddy(Assistant):
 
     def prepare(self) -> None:
         """Do the slow lookups once, in the background, so the first request is fast."""
+        watcher = proactive.Watcher(self, self.cfg, battery_state)
+        threading.Timer(15.0, lambda: threading.Thread(target=watcher.run, daemon=True).start()).start()
         commands.load_apps()
         if self.cfg.get("cursor_control", True):
             self.make_agent()
@@ -755,8 +767,9 @@ class Buddy(Assistant):
     def transcribe(self, audio: np.ndarray, mode: str = "dictation") -> str:
         """Commands can use Groq's Whisper (faster and more accurate) if `cloud_speech` is on."""
         if mode == "command" and self.cfg.get("cloud_speech", False) and len(audio) > 4000 and np.abs(audio).max() > 0.003:
-            text = ai.hear(audio, self.prompt, self.cfg)
-            if text is not None:
+            heard = ai.hear(audio, self.prompt, self.cfg)
+            if heard is not None:
+                text, self.confidence = heard
                 return "" if text.lower() in HALLUCINATIONS else text
         return super().transcribe(audio, mode)
 
@@ -781,6 +794,30 @@ class Buddy(Assistant):
             self.task(f"open {rest}")
         else:
             self.start_task(whole)                   # anything else: work it out with the cursor
+
+    def tell_session(self, name: str, message: str) -> None:
+        self.make_agent()
+        self.state = "agent"
+        self.said = None
+        self.ui.set(mood="think", bubble=f"Writing to {name}... (Esc to stop)")
+        turn = self.turn
+
+        def send() -> None:
+            sent = self.agent.send_to_session(name)
+            self.reply("Sent." if sent else "That session isn't in front any more, so I didn't send it.",
+                       mood="happy" if sent else "sad")
+
+        def work() -> None:
+            self.local.turn = turn
+            problem = self.agent.write_to_session(name, message)
+            if turn != self.turn:
+                return
+            if problem:
+                self.reply(problem, mood="sad", follow_up=True)
+            else:
+                self.ask_first(f"I typed it into {name}: {message}. Shall I send it?", send)
+
+        threading.Thread(target=work, daemon=True).start()
 
     def open_thing(self, name: str) -> bool:
         action = commands.parse(f"open {name}", self.cfg)
@@ -867,9 +904,47 @@ class Buddy(Assistant):
                 self.reply("Sorry, I didn't catch that.", mood="sad", follow_up=True)
             return
 
+        # ---- answering "shall I?"
+        pending, self.pending = self.pending, None
+        if pending and time.time() - pending[1] < 25:
+            if re.match(r"(?:yes|yeah|yep|yup|sure|do it|go ahead|okay|ok|correct|right|confirm)\b", t):
+                pending[0]()
+                return
+            if re.match(r"(?:no|nope|don'?t|cancel|leave it|never ?mind|wrong|stop)\b", t):
+                self.reply("Okay, I'll leave it.", follow_up=True)
+                return
         if self.following and re.fullmatch(r"(?:no|nope|no thanks|no thank you|nothing|nothing else|that's all|thats all|"
                                            r"that's it|stop|okay|ok|thanks|thank you)", t):
             self.reply("Okay.", mood="happy")
+            return
+
+        if re.fullmatch(r"(?:undo|undo (?:that|it|the last (?:one|thing|action))|take (?:that|it) back|put it back)", t):
+            self.undo()
+            return
+        if re.search(r"\b(?:morning briefing|brief me|my briefing|daily briefing|what'?s my day|how does my day look)\b", t) \
+                or re.fullmatch(r"good morning(?: buddy)?", t):
+            self.ui.set(bubble="Getting your briefing...")
+            self.remember(briefed=datetime.now().strftime("%Y-%m-%d"))
+            self.reply(brief.compose(battery_state(), self.mem.get("timers", [])), private=True)
+            return
+        if re.search(r"\bclaude\b.*\b(?:sessions?|status|done|finished|waiting|working)\b|\b(?:sessions?)\b.*\b(?:done|finished|waiting|status)\b", t) \
+                and not re.match(r"(?:open|start|create|go to|switch)\b", t):
+            self.reply(watch.summary(), follow_up=True)
+            return
+        if re.fullmatch(r"(?:be quiet|quiet mode|don'?t disturb(?: me)?|do not disturb(?: me)?|stop talking on your own)", t):
+            self.remember(quiet=True)
+            self.reply("Okay, I won't speak up until you say I can talk.", follow_up=False, then_sleep=True)
+            return
+        if re.fullmatch(r"(?:you can (?:talk|speak)(?: again| now)?|quiet mode off|speak up again)", t):
+            self.remember(quiet=False)
+            self.reply("Good to be back.", follow_up=True)
+            return
+
+        # ---- "tell the opinion session to ...": typed into that Claude session, sent only after you say yes
+        m = re.match(r"(?:(?:can|could) you )?(?:please )?(?:tell|message|ask) (?:the |my )?(?:claude )?(.+?) (?:session|chat)\b"
+                     r"[\s,]*(?:(?:to|that|and say)\b)?\s*(.+)$", text.strip(), flags=re.I)
+        if m and self.cfg.get("cursor_control", True):
+            self.tell_session(m.group(1).strip(), m.group(2).strip())
             return
 
         # ---- "open Chrome and ...": first the app, then the rest as its own request
@@ -913,10 +988,7 @@ class Buddy(Assistant):
         # ---- how long the screen stays on: set directly, no clicking
         asked_minutes, self.awaiting_screen = time.time() - self.awaiting_screen < 30, 0.0
         if power.about_screen_timeout(t) or asked_minutes and power.minutes_in(t + " minutes") is not None:
-            say = power.request(t, asked=asked_minutes)
-            if say.endswith("?"):
-                self.awaiting_screen = time.time()
-            self.reply(say, follow_up=True)
+            self.screen_timeout(t, asked_minutes)
             return
 
         # something to open *inside* an app needs the cursor, not just a launch
@@ -1061,7 +1133,21 @@ class Buddy(Assistant):
                 self.remember(chat=(history + [[text, say]])[-4:])
             self.reply(say, mood="happy" if ok else "sad", follow_up=True)
             return
+        unsure = self.confidence < float(self.cfg.get("ask_below", -0.75))
+        closing = action.kind == "keys" and action.target == "close_window"
+        if closing or unsure and (action.kind in ("folder", "lock", "type") or
+                                  action.kind == "keys" and action.target == "new_tab"):
+            what = {"folder": "make that folder", "lock": "lock the laptop", "type": f"type '{action.target}'"}.get(
+                action.kind, "close this window" if closing else "open a new tab")
+            self.ask_first(f"Do you want me to {what}?", lambda: self.perform(action, text, t))
+            return
+        self.perform(action, text, t)
+
+    def perform(self, action: commands.Action, text: str, t: str) -> None:
+        new_folder = action.kind == "folder" and not Path(action.target).exists()
         ok = action.kind != "unknown" and commands.run(action)
+        if ok:
+            self.remember_undo(action, new_folder)
         log(f"Command '{text}' -> {action.say} ({'ok' if ok else 'failed'})")
         if ok:
             self.remember(command=text)
@@ -1075,20 +1161,105 @@ class Buddy(Assistant):
         self.reply(friendly(action, ok), mood="happy" if ok else "sad",
                    follow_up=action.kind != "lock", then_sleep=action.kind == "lock")
 
+    # ----------------------------------------------------------- ask first, and undo
+    def ask_first(self, question: str, do) -> None:
+        self.pending = (do, time.time())
+        self.reply(question, mood="surprised", follow_up=True)
+
+    def screen_timeout(self, t: str, asked: bool) -> None:
+        minutes = power.minutes_in(t)
+        numbers = re.findall(r"\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b", t)
+
+        def apply() -> None:
+            before = power.current()
+            say = power.request(t, asked=asked)
+            if say.endswith("?"):
+                self.awaiting_screen = time.time()
+            elif before and say.startswith("Done"):
+                def back() -> str:
+                    power.set_minutes(before[0], "ac")
+                    power.set_minutes(before[1], "dc")
+                    return f"Your screen timeout is back to {power.words(before[0])}."
+                self.undos.append(back)
+                say += " Say undo to put it back."
+            self.reply(say, follow_up=True)
+
+        if minutes is not None and (minutes == 0 or minutes > 60 or len(set(numbers)) > 1 or self.confidence < -0.75):
+            length = "never turn off" if minutes == 0 else f"turn off after {minutes} minutes"
+            self.ask_first(f"Should your screen {length}?", apply)
+        else:
+            apply()
+
+    def remember_undo(self, action: commands.Action, new_folder: bool) -> None:
+        def keys(target: str, times: int = 1):
+            for _ in range(times):
+                commands.run(commands.Action("keys", target, ""))
+
+        undo = None
+        if new_folder:
+            def undo(path=Path(action.target)) -> str:
+                try:
+                    path.rmdir()                              # only ever removes it while it is still empty
+                except OSError:
+                    return f"{path.name} has things in it now, so I left it."
+                return f"Removed the folder {path.name}."
+        elif action.kind == "keys" and action.target in ("volume_up", "volume_down"):
+            other = "volume_down" if action.target == "volume_up" else "volume_up"
+            def undo() -> str:
+                keys(other)
+                return "Put the volume back."
+        elif action.kind == "keys" and action.target in ("mute", "play_pause"):
+            def undo(target=action.target) -> str:
+                keys(target)
+                return "Undone."
+        elif action.kind == "type" or action.kind == "keys" and action.target == "new_tab":
+            front = next((w["title"] for w in windows.open_windows() if w["active"]), "")
+            combo = "z" if action.kind == "type" else "w"
+            def undo(title=front, key=combo) -> str:
+                now = next((w["title"] for w in windows.open_windows() if w["active"]), "")
+                if key == "z" and now != title:
+                    return "You're in a different window now, so I left it."
+                Hands().press("ctrl+" + key)
+                return "Undone."
+        if undo:
+            self.undos = self.undos[-9:] + [undo]
+
+    def undo(self) -> None:
+        if not self.undos:
+            self.reply("There's nothing I can undo.", follow_up=True)
+            return
+        self.reply(self.undos.pop()(), follow_up=True)
+
     # ----------------------------------------------------------- talking / sleeping
+    def announce(self, text: str, mood: str, private: bool = False, silent: bool = False) -> None:
+        """Something he says on his own. Private things (mail, calendar) stay out of the log, memory and online voice."""
+        self.turn += 1
+        self.local.turn = self.turn
+        self.state = "reply"
+        self.said, self.saying = None, text.lower()
+        log(f"Announced ({mood}): {'(private)' if private else text}")
+        self.follow_up, self.sleep_after, self.sleep_requested = False, True, False
+        self.sfx.play(mood if mood in SOUND_DEFS else "listen")
+        self.ui.set(mood=mood, bubble=text, effect="hop")
+        if silent or not self.cfg.get("speak_replies", True):
+            threading.Timer(8.0, self._speech_done).start()
+        else:
+            self.say_timer = threading.Timer(0.5, self.voice.say, args=(text, mood, private))
+            self.say_timer.start()
+
     def reply(self, text: str, mood: str = "happy", follow_up: bool = False, then_sleep: bool = False,
-              speak: bool | None = None) -> None:
+              speak: bool | None = None, private: bool = False) -> None:
         if getattr(self.local, "turn", self.turn) != self.turn:      # you cut him off: this answer is stale
             return
         self.state = "reply"
         if mood == "happy":
             mood = feeling(self.said or self.mem.get("heard"), text, mood)
         self.saying = text.lower()
-        log(f"Reply ({mood}): {text}")
+        log(f"Reply ({mood}): {'(private)' if private else text}")
         self.follow_up = follow_up
         self.sleep_after = then_sleep
         self.sleep_requested = False
-        if mood != "wave" and text != "Okay.":
+        if mood != "wave" and text != "Okay." and not private:
             self.remember(reply=text)
         self.sfx.play({"wave": "happy"}.get(mood, mood if mood in SOUND_DEFS else "listen"))
         said, self.said = self.said, None
@@ -1098,7 +1269,7 @@ class Buddy(Assistant):
             speak = bool(self.cfg.get("speak_replies", True))
         if speak:
             # let the little sound finish first, then talk
-            self.say_timer = threading.Timer(0.35, self.voice.say, args=(text, mood))
+            self.say_timer = threading.Timer(0.35, self.voice.say, args=(text, mood, private))
             self.say_timer.start()
         else:
             threading.Timer(1.6, self._speech_done).start()
@@ -1187,6 +1358,7 @@ class BuddyWindow:
         ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(work), 0)  # SPI_GETWORKAREA
         self.x = work.right - self.W - int(12 * self.f)
         self.y = work.bottom - self.H
+        self.lift, self.lift_to, self.tray_check = 0.0, 0, 0.0    # how far he stands above his spot (taskbar)
         r.geometry(f"{self.W}x{self.H}+{self.x}+{self.y}")
 
         # speech bubble
@@ -1301,12 +1473,13 @@ class BuddyWindow:
         ctypes.windll.user32.SetWindowLongW(hwnd, GWL_EXSTYLE, (ex | NOACT | TOOL) & ~APP)
 
     def center(self) -> tuple[int, int]:
-        return self.x + self.W // 2, self.y + self.H // 2
+        return self.x + self.W // 2, self.y - round(self.lift) + self.H // 2
 
     def stand_at(self, work: tuple) -> None:
         """Bottom-right corner of the given screen area."""
         self.x = work[2] - self.W - int(12 * self.f)
         self.y = work[3] - self.H
+        self.lift, self.lift_to = 0.0, 0
         self.root.geometry(f"+{self.x}+{self.y}")
         self._place_bubble()
 
@@ -1326,6 +1499,7 @@ class BuddyWindow:
             self.b.sfx.play("servo")
         self.drag = (sx, sy, x0, y0, moved)
         if moved:
+            self.lift, self.lift_to = 0.0, 0
             self.x, self.y = x0 + dx, y0 + dy
             self.root.geometry(f"+{self.x}+{self.y}")
             self._place_bubble()
@@ -1373,7 +1547,7 @@ class BuddyWindow:
             return
         W, H = self.bsize
         head_x = self.x + self.side_pad + int(self.sw * 0.50)
-        head_top = self.y + self.top_pad + int(10 * self.f)
+        head_top = self.y - round(self.lift) + self.top_pad + int(10 * self.f)
         bx = max(0, head_x - W + int(20 * self.f))
         by = head_top - H + int(8 * self.f)
         screens = screen.monitors()                      # keep the bubble on the same screen as him
@@ -1412,6 +1586,7 @@ class BuddyWindow:
             screens = screen.monitors()
             if screens and screen.index_at(screens, *self.center()) is None:
                 self.stand_at(next((m for m in screens if m["primary"]), screens[0])["work"])
+        self._ride_taskbar(now)
         if self.pointer_to is not None:                  # glide towards the target
             (px, py), (tx, ty) = self.pointer_at, self.pointer_to
             px, py = px + (tx - px) * 0.22, py + (ty - py) * 0.22
@@ -1463,6 +1638,28 @@ class BuddyWindow:
         self.cv.coords(self.img, self.side_pad + dx, self.top_pad + dy)
         self._draw_fx(t)
         self.root.after(33, self.tick)
+
+    def _ride_taskbar(self, now: float) -> None:
+        """Hop up onto the taskbar when it slides into view, and back down when it hides."""
+        if now > self.tray_check:
+            self.tray_check = now + 0.1
+            middle, feet = self.x + self.W // 2, self.y + self.H
+            want = 0
+            for left, top, right, bottom in screen.taskbar_tops():
+                # a bar along the bottom that is under him and reaches up past his feet
+                if right - left > bottom - top and left <= middle < right and top < feet - 8 and bottom >= feet - 8:
+                    want = feet - top
+            if want != self.lift_to:
+                if want > self.lift_to + 8:
+                    self.effect, self.effect_t = "hop", now
+                self.lift_to = want
+        if self.lift == self.lift_to:
+            return
+        self.lift += (self.lift_to - self.lift) * 0.4
+        if abs(self.lift - self.lift_to) < 1:
+            self.lift = float(self.lift_to)
+        self.root.geometry(f"+{self.x}+{self.y - round(self.lift)}")
+        self._place_bubble()
 
     def _draw_battery(self, show: bool, dx: float, dy: float) -> None:
         """The little screen he holds on standby: laptop battery, with a bolt while charging."""

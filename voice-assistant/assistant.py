@@ -199,6 +199,8 @@ class Assistant:
             audio, language="en", beam_size=int(self.cfg.get("beam_size", 1)), vad_filter=True,
             condition_on_previous_text=False, without_timestamps=True,
             initial_prompt=getattr(self, "prompt", None) if mode == "command" else None)
+        segments = list(segments)
+        self.confidence = min((s.avg_logprob for s in segments), default=0.0)
         text = " ".join(s.text.strip() for s in segments).strip()
         return "" if text.lower() in HALLUCINATIONS else text
 

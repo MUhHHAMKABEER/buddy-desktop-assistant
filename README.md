@@ -22,6 +22,12 @@ you need. He answers out loud in a small robot voice. It runs on an ordinary lap
 | "What apps are open?", "Move to the next screen" | Knows what is running and hops monitors |
 | "I love you", "Tell me a joke" | Reacts with emotions: heart eyes, laughing, blushing and more |
 | "No no no" | Stops what he is doing and listens |
+| "Tell the website session to run the tests" | Types it into that Claude session, sends it when you say yes |
+| "Brief me" | Date, battery, reminders, and calendar and unread mail if you connect them |
+| "Undo that" | Reverses the last change |
+
+He also asks before risky or unclear actions, hops onto an auto-hiding taskbar, and speaks up about low battery,
+breaks, meetings and finished Claude Code sessions.
 
 After each answer he listens a few seconds for the next question, and his bubble shows what he heard.
 
@@ -40,7 +46,7 @@ All commands and settings are in the [guide](voice-assistant/GUIDE.md).
 
 ## Privacy
 
-Hearing the name and speech recognition run on your PC. With a Groq key:
+Hearing the name runs on your PC. With a Groq key:
 
 - **Questions** send their text and the last few questions and answers.
 - **Misheard-word repair** (`fix_hearing`, on) sends the text of what you say after waking him, unless it is a
@@ -48,7 +54,7 @@ Hearing the name and speech recognition run on your PC. With a Groq key:
 - **"What's on my screen" / camera** send one picture, only when you ask.
 - **Cursor tasks** send the task, the open apps and the names of the buttons in the active window.
 - **Natural voice** (`natural_voice`, on) sends the text of his replies, once you accept the voice model's terms.
-- **`cloud_speech`** (off) would send the recordings of your commands.
+- **Better hearing** (`cloud_speech`, on) sends the recording of each command. Hearing the name stays local.
 
 Cursor tasks stop on **Esc** or when you move the mouse. Buddy points at, but does not press, buttons that send,
 delete, pay or publish. These are simple guard rails, not a guarantee: watch him while he works.

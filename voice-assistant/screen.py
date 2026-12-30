@@ -58,3 +58,21 @@ def grab_active() -> bytes:
     out = io.BytesIO()
     shot.save(out, "JPEG", quality=80)
     return out.getvalue()
+
+
+def taskbar_tops() -> list[tuple[int, int, int, int]]:
+    """Where each taskbar is right now (left, top, right, bottom). An auto-hidden one sits just below its screen."""
+    user32 = ctypes.WinDLL("user32")
+    user32.FindWindowExW.restype = ctypes.c_void_p
+    user32.FindWindowExW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
+    user32.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    user32.IsWindowVisible.argtypes = [ctypes.c_void_p]
+    found = []
+    for name in ("Shell_TrayWnd", "Shell_SecondaryTrayWnd"):
+        hwnd = user32.FindWindowExW(None, None, name, None)
+        while hwnd:
+            rect = (ctypes.c_long * 4)()
+            if user32.IsWindowVisible(hwnd) and user32.GetWindowRect(hwnd, rect):
+                found.append(tuple(rect))
+            hwnd = user32.FindWindowExW(None, hwnd, name, None)
+    return found

@@ -110,7 +110,7 @@ def ask(question: str, history: list, cfg: dict) -> tuple[bool, str]:
                    else "I couldn't think of an answer.")
 
 
-def hear(audio, prompt: str, cfg: dict) -> str | None:
+def hear(audio, prompt: str, cfg: dict) -> tuple[str, float] | None:
     """Speech to text with Groq's Whisper. The recording of your command is sent to Groq. None = use the local one."""
     key = _key(cfg)
     if not key:
@@ -124,7 +124,7 @@ def hear(audio, prompt: str, cfg: dict) -> str | None:
         w.writeframes((audio * min(0.9 / loud, 30.0) * 32767).astype("int16").tobytes())
     edge = "buddy-audio-boundary"
     fields = {"model": cfg.get("speech_model", "whisper-large-v3-turbo"), "language": "en", "temperature": "0",
-              "prompt": prompt[:800], "response_format": "json"}
+              "prompt": prompt[:800], "response_format": "verbose_json"}
     body = b"".join(f'--{edge}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
                     for k, v in fields.items())
     body += (f'--{edge}\r\nContent-Disposition: form-data; name="file"; filename="command.wav"\r\n'
@@ -134,7 +134,9 @@ def hear(audio, prompt: str, cfg: dict) -> str | None:
         "User-Agent": "buddy/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=8) as r:
-            return str(json.load(r).get("text", "")).strip()
+            data = json.load(r)
+            scores = [s.get("avg_logprob", 0.0) for s in data.get("segments") or []]
+            return str(data.get("text", "")).strip(), min(scores, default=0.0)
     except (OSError, ValueError):
         return None
 
