@@ -22,11 +22,11 @@ from datetime import datetime
 from pathlib import Path
 
 import numpy as np
-import sounddevice as sd
 from pynput import keyboard
 
 import commands
 from paster import paste_text
+from sound import sd
 
 HERE = Path(__file__).resolve().parent
 LOG = HERE / "assistant.log"
@@ -100,8 +100,20 @@ class Recorder:
         return audio
 
 
+class Models(dict):
+    """Speech models that load in the background: asking for one waits until it is there."""
+
+    def __init__(self, names) -> None:
+        super().__init__()
+        self.there = {name: threading.Event() for name in names}
+
+    def __getitem__(self, name: str):
+        self.there[name].wait()
+        return super().__getitem__(name)                 # KeyError: it could not be loaded (see the log)
+
+
 class Assistant:
-    def __init__(self, cfg: dict) -> None:
+    def __init__(self, cfg: dict, load: bool = True) -> None:
         self.cfg = cfg
         self.dictation_vk = KEYS[cfg.get("dictation_key", "right_alt")]
         self.command_vk = KEYS[cfg.get("command_key", "right_ctrl")]
@@ -115,19 +127,32 @@ class Assistant:
         self.lock = threading.Lock()
         self.listener: keyboard.Listener | None = None
 
-        from faster_whisper import WhisperModel
         self.model_for = {"dictation": cfg.get("dictation_model", "base.en"),
                           "command": cfg.get("command_model", "tiny.en")}
-        self.models: dict = {}
+        self.models = Models(self.model_for.values())
+        if load:
+            self.load_models()
+
+    def load_models(self) -> None:
+        from faster_whisper import WhisperModel
         for name in dict.fromkeys(self.model_for.values()):
-            log(f"Loading speech model '{name}' (first run downloads it)...")
             t = time.time()
-            self.models[name] = WhisperModel(name, device="cpu", compute_type="int8",
-                                             cpu_threads=int(cfg.get("cpu_threads", os.cpu_count() or 4)))
-            # one throw-away run so the first real request isn't slow
-            list(self.models[name].transcribe(np.zeros(TARGET_RATE, dtype=np.float32), language="en",
-                                              beam_size=1, without_timestamps=True, max_new_tokens=5)[0])
-            log(f"  ready in {time.time() - t:.1f}s")
+            how = {"device": "cpu", "compute_type": "int8", "cpu_threads": int(self.cfg.get("cpu_threads", os.cpu_count() or 4))}
+            try:
+                try:                                     # already on this PC: don't ask the internet first
+                    model = WhisperModel(name, local_files_only=True, **how)
+                except Exception:
+                    log(f"Downloading speech model '{name}'...")
+                    model = WhisperModel(name, **how)
+                # one throw-away run so the first real request isn't slow
+                list(model.transcribe(np.zeros(TARGET_RATE, dtype=np.float32), language="en",
+                                      beam_size=1, without_timestamps=True, max_new_tokens=5)[0])
+                self.models[name] = model
+                log(f"Speech model '{name}' ready in {time.time() - t:.1f}s")
+            except Exception as e:
+                log(f"Speech model '{name}' could not load: {type(e).__name__}: {e}")
+            finally:
+                self.models.there[name].set()
 
     # ------------------------------------------------------------- keyboard hook
     # This runs inside Windows' low-level keyboard hook, so it must return fast:

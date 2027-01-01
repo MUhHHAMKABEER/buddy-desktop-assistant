@@ -13,8 +13,15 @@ import commands
 SOUNDS = re.compile(r"\b(cloud|clouds|cloth|clod|clawed|claud|claude|klaud|clot)\b", re.I)
 AS_CLOUD = re.compile(r"\b(storage|computing|compute|server|backup|upload|google|i ?cloud|one ?drive|aws|azure|hosting|"
                       r"deploy|sync|sky|rain\w*|weather|in the|to the|on the)\b", re.I)
-AS_CLAUDE = re.compile(r"\b(app|session|chat|conversation|anthropic|prompt|code|ask|told|tell|say|said|answer|reply|sonnet|opus|haiku)\b", re.I)
+AS_CLAUDE = re.compile(r"\b(app|session|chat|conversation|anthropic|happening|going|doing|working|status|running|finished|done|busy|waiting|prompt|code|ask|told|tell|say|said|answer|reply|sonnet|opus|haiku)\b", re.I)
 AS_CLOTH = re.compile(r"\b(wash\w*|wear|shop\w*|fabric|clothes|shirt|iron\w*|buy)\b", re.I)
+
+
+# "open cloud", "open, claw": nothing else is said, so there is no sentence to judge by; no program has these names
+ALONE = re.compile(r"^(\W*(?:(?:please|can you|could you|now|and|then|hey)\W+)*(?:open(?: up)?|launch|start|close|quit|exit|switch to|"
+                   r"go (?:back )?to|bring up|show(?: me)?)\W+(?:(?:the|my|a)\W+)?)"
+                   r"(?:cloud|clouds|claw|claws|clod|clawed|claud|klaud|clot|cloth|clout|clause|clawd|klod|clawde|cloudy)"
+                   r"((?:\W+(?:app|application|please|now|for me|again))*\W*)$", re.I)
 
 
 def _near(words: list[str], i: int, before: int = 3, after: int = 3) -> str:
@@ -94,6 +101,9 @@ def _close(before: str, after: str) -> bool:
 
 def fix(text: str, cfg: dict, whole: bool = False) -> str:
     """`whole`: also let the model check every word (used when the sentence is not already a clear command)."""
+    alone = ALONE.match(text)
+    if alone:
+        return f"{alone.group(1)}Claude{alone.group(2)}"
     out, sure = _by_rules(text) if SOUNDS.search(text) else (text, True)
     if (whole and len(out.split()) >= 3) or not sure:
         return _ask_model(out, cfg)

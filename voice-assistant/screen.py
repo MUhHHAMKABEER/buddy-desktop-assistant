@@ -60,6 +60,64 @@ def grab_active() -> bytes:
     return out.getvalue()
 
 
+def _picture(hwnd: int):
+    """A window as it looks right now, even with others on top of it. None if it gives no picture."""
+    from PIL import Image
+
+    u, g = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32")
+    for f in (u.GetWindowDC, g.CreateCompatibleDC, g.CreateCompatibleBitmap, g.SelectObject):
+        f.restype = ctypes.c_void_p
+    p, i = ctypes.c_void_p, ctypes.c_int
+    u.GetWindowDC.argtypes, u.ReleaseDC.argtypes, u.PrintWindow.argtypes = [p], [p, p], [p, p, ctypes.c_uint]
+    u.GetWindowRect.argtypes = [p, p]
+    g.CreateCompatibleDC.argtypes, g.CreateCompatibleBitmap.argtypes, g.SelectObject.argtypes = [p], [p, i, i], [p, p]
+    g.GetDIBits.argtypes, g.DeleteObject.argtypes, g.DeleteDC.argtypes = [p, p, i, i, p, p, i], [p], [p]
+    rect = wt.RECT()
+    u.GetWindowRect(hwnd, ctypes.byref(rect))
+    w, h = rect.right - rect.left, rect.bottom - rect.top
+    if not (80 < w < 9000 and 60 < h < 9000):
+        return None
+    dc = u.GetWindowDC(hwnd)
+    mem = g.CreateCompatibleDC(dc)
+    bmp = g.CreateCompatibleBitmap(dc, w, h)
+    old = g.SelectObject(mem, bmp)
+    try:
+        ok = u.PrintWindow(hwnd, mem, 2)                       # 2: also what the graphics card draws (browsers)
+        head = ctypes.create_string_buffer(bytes(wt.DWORD(40)) + bytes(i(w)) + bytes(i(-h)) + bytes(wt.WORD(1)) + bytes(wt.WORD(32)) + bytes(24))
+        data = ctypes.create_string_buffer(w * h * 4)
+        g.SelectObject(mem, old)
+        if not ok or not g.GetDIBits(dc, bmp, 0, h, data, head, 0):
+            return None
+        image = Image.frombuffer("RGB", (w, h), data, "raw", "BGRX", 0, 1)
+        return None if all(a == b for a, b in image.getextrema()) else image
+    finally:
+        g.DeleteObject(bmp)
+        g.DeleteDC(mem)
+        u.ReleaseDC(hwnd, dc)
+
+
+def grab_windows(hwnds: list[int]) -> tuple[bytes | None, list[int]]:
+    """One JPEG with a numbered picture of every window, and which windows are in it. Kept in memory, never saved."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    shots = [(h, p) for h, p in ((h, _picture(h)) for h in hwnds[:6]) if p]
+    if not shots:
+        return None, []
+    across = 1 if len(shots) == 1 else 2 if len(shots) < 5 else 3
+    down = -(-len(shots) // across)
+    wide, high = 1500 // across, (940 if down > 1 or across == 1 else 560) // down
+    sheet = Image.new("RGB", (wide * across, high * down), "#202020")
+    draw, letters = ImageDraw.Draw(sheet), ImageFont.truetype("segoeuib.ttf", 22)
+    for n, (_, shot) in enumerate(shots):
+        shot.thumbnail((wide - 8, high - 36), Image.LANCZOS)
+        x, y = n % across * wide, n // across * high
+        draw.text((x + 8, y + 2), f"Window {n + 1}", fill="white", font=letters)
+        sheet.paste(shot, (x + 4, y + 32))
+    out = io.BytesIO()
+    sheet.save(out, "JPEG", quality=80)
+    return out.getvalue(), [h for h, _ in shots]
+
+
 def taskbar_tops() -> list[tuple[int, int, int, int]]:
     """Where each taskbar is right now (left, top, right, bottom). An auto-hidden one sits just below its screen."""
     user32 = ctypes.WinDLL("user32")

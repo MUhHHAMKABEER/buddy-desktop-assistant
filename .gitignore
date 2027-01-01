@@ -6,3 +6,9 @@ sounds/
 *.log
 memory.json
 .env
+mine.json
+apps.json
+phone.txt
+voice-samples/
+remote/
+*.db

@@ -39,7 +39,7 @@ class Hands:
         paste_text(text)
 
     def press(self, key: str) -> None:
-        keys = [NAMED.get(part, part) for part in key.split("+")]
+        keys = [NAMED.get(part) or getattr(Key, {"escape": "esc"}.get(part, part), part) for part in key.split("+")]
         for k in keys:
             self.keyboard.press(k)
         for k in reversed(keys):

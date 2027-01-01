@@ -124,7 +124,7 @@ def clock(t: datetime) -> str:
 def compose(battery: tuple[int, bool] | None, timers: list, now: datetime | None = None) -> str:
     now = now or datetime.now()
     hello = "Good morning" if now.hour < 12 else "Good afternoon" if now.hour < 17 else "Good evening"
-    parts = [f"{hello}! It's {now:%A}, {now.day} {now:%B}."]
+    parts = [f"{hello}. It's {now:%A}, {now.day} {now:%B}."]
     if battery:
         parts.append(f"Battery is at {battery[0]} percent{', charging' if battery[1] else ''}.")
     if timers:

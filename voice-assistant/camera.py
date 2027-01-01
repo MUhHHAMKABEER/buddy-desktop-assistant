@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import io
 
-import av
 from PIL import ImageStat
 
 class TooDark(OSError):
@@ -16,7 +15,8 @@ SETTLE = 24          # the first frames are dark while the camera adjusts its ex
 
 def grab(cfg: dict) -> bytes:
     """A JPEG of what the camera sees. Raises OSError if it can't be opened."""
-    name = cfg.get("camera", "HP HD Camera")
+    import av                                    # slow to load, and rarely needed
+    name = cfg.get("camera", "Integrated Camera")
     try:
         with av.open(f"video={name}", format="dshow", options={"rtbufsize": "64M"}) as feed:
             for n, frame in enumerate(feed.decode(video=0)):

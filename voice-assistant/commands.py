@@ -7,6 +7,7 @@ without touching the PC. run() carries the Action out.
 from __future__ import annotations
 
 import difflib
+import json
 import os
 import re
 import subprocess
@@ -55,7 +56,8 @@ def _start_menu_shortcuts() -> dict[str, Path]:
     for root in roots:
         if not root.is_dir():
             continue
-        for p in root.rglob("*.lnk"):
+        # the desktop also holds whole projects with thousands of folders: only it and the folders on it are looked at
+        for p in root.rglob("*.lnk") if "Start Menu" in str(root) else [*root.glob("*.lnk"), *root.glob("*/*.lnk")]:
             name = p.stem.lower()
             if "uninstall" in name or "readme" in name or "help" in name:
                 continue
@@ -91,7 +93,7 @@ def _search(engine: str, query: str) -> Action:
 def user_folder(which: str) -> Path:
     """Real location of Desktop / Documents / Downloads (they may live inside OneDrive)."""
     import winreg
-    value = {"desktop": "Desktop", "documents": "Personal",
+    value = {"desktop": "Desktop", "documents": "Personal", "pictures": "My Pictures", "music": "My Music", "videos": "My Video",
              "downloads": "{374DE290-123F-4565-9164-39C4925E467B}"}[which]
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
                         r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as k:
@@ -125,30 +127,38 @@ def new_folder(text: str) -> Action | None:
 
 
 def find_folder(name: str) -> Path | None:
-    """A folder of yours by name, on the Desktop, in Documents or in Downloads."""
-    found: dict[str, Path] = {}
-    for which in ("desktop", "documents", "downloads"):
-        try:
-            for p in user_folder(which).iterdir():
-                if p.is_dir() and not p.name.startswith("."):
-                    found.setdefault(p.name.lower(), p)
-        except OSError:
-            continue
-    close = difflib.get_close_matches(name.lower(), list(found), n=1, cutoff=0.75)
-    return found[close[0]] if close else None
+    """A folder of yours by name, wherever it is."""
+    import places
+    return places.folder(name)
 
 
 _apps: dict[str, str] = {}
 _apps_ready = threading.Event()
+APPS_FILE = Path(__file__).resolve().parent / "apps.json"
+
+
+def remember_apps() -> None:
+    """The list from last time, so apps open at once after a restart. load_apps() brings it up to date."""
+    try:
+        _apps.update(json.loads(APPS_FILE.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return
+    if _apps:
+        _apps_ready.set()
 
 
 def load_apps() -> None:
-    """Read the Start menu's app list once. Slow (about 15 s), so Buddy does it when he starts."""
+    """Read the Start menu's app list. Slow (3 to 15 s), so Buddy does it in the background."""
     script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-StartApps | ForEach-Object { $_.Name + [char]9 + $_.AppID }"
     try:
         out = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, text=True,
                              encoding="utf-8", errors="replace", timeout=90, creationflags=subprocess.CREATE_NO_WINDOW).stdout
-        _apps.update((n.lower(), i) for n, _, i in (line.partition("\t") for line in out.splitlines()) if i)
+        found = {n.lower(): i for n, _, i in (line.partition("\t") for line in out.splitlines()) if i}
+        if len(found) > len(_apps) / 2:          # Windows can give a half-empty list just after signing in
+            _apps.clear()
+        _apps.update(found)
+        if found:
+            APPS_FILE.write_text(json.dumps(_apps, ensure_ascii=False), encoding="utf-8")
     except (OSError, subprocess.TimeoutExpired):
         pass
     _apps_ready.set()
@@ -168,7 +178,7 @@ def open_file(t: str) -> Action | None:
     if not asked:
         return None
     words, kind, folder = asked
-    roots = [user_folder(w) for w in ([folder] if folder else ["downloads", "documents", "desktop"])]
+    roots = [user_folder(w) for w in ([folder] if folder else ["downloads", "documents", "desktop", "pictures", "videos", "music"])]
     path = files.find(words, kind, roots)
     if path:
         return Action("file", str(path), f"Open file: {path.stem}")
@@ -221,7 +231,9 @@ def parse(text: str, cfg: dict) -> Action:
     if m and m.group(1) not in ("google",):
         return _search("google", m.group(1))
 
-    # --- volume / media ---
+    # --- volume / media ---  (never for a sentence about a folder or file, and never for "don't ...")
+    if re.search(r"\b(?:folders?|files?|directory)\b|^(?:don't|dont|do not|never)\b", t) and not re.match(r"(?:open|launch|start|run|go to|show|play|watch|type|write)\b", t):
+        return Action("unknown", t, f"Didn't understand: '{t}'")
     if re.search(r"\b(?:volume up|louder|increase (?:the )?volume|turn (?:it|the volume) up)\b", t):
         return Action("keys", "volume_up", "Volume up")
     if re.search(r"\b(?:volume down|quieter|decrease (?:the )?volume|lower (?:the )?volume|turn (?:it|the volume) down)\b", t):
@@ -241,7 +253,8 @@ def parse(text: str, cfg: dict) -> Action:
     # --- window / screen ---
     if re.search(r"\b(?:show (?:the )?desktop|minimi[sz]e (?:everything|all))\b", t):
         return Action("keys", "show_desktop", "Show desktop")
-    if re.search(r"\b(?:screenshot|screen shot|snip)\b", t):
+    if re.fullmatch(r"(?:(?:now|then|and|just|quickly) )*(?:(?:take|grab|capture|make|get|do|snap|press)(?: me)?(?: (?:a|an|another|one|the|new|more))* )?(?:screen ?shots?|snips?|snipping|screen ?grab|screen capture)"
+                    r"(?: (?:of|from) (?:this|it|that|my screen|the screen|this (?:screen|page|window)|the (?:page|window)))?(?: (?:now|please|again))*|(?:capture|snip|screenshot) (?:this|it|that|my screen|the screen)", t):
         return Action("keys", "screenshot", "Screenshot (snipping)")
     if re.search(r"\block (?:the |my )?(?:computer|pc|laptop|screen)\b", t) or t == "lock":
         return Action("lock", say="Lock the PC")

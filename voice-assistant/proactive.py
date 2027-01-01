@@ -66,7 +66,8 @@ class Watcher:
     def _deliver(self) -> None:
         b = self.b
         if not self.queue or b.mem.get("quiet") or b.state not in ("idle", "sleep") or b.cap is not None \
-                or b.voice.busy() or idle_seconds() > 600:  # nobody there: keep it for later
+                or b.voice.busy() or idle_seconds() > 600 \
+                or (b.focus and b.focus["kind"] == "focus"):  # nobody there: keep it for later
             return
         text, mood, private = self.queue.popleft()
         b.announce(text, mood, private, silent=busy_screen())

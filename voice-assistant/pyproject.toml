@@ -5,8 +5,10 @@ description = "Lightweight push-to-talk dictation and voice commands for Windows
 requires-python = ">=3.13"
 dependencies = [
     "faster-whisper>=1.2.1",
+    "kokoro-onnx>=0.7.0",
     "numpy>=2.0",
     "pillow>=13.0.0",
+    "piper-tts>=1.9.3",
     "pynput>=1.8.2",
     "pyperclip>=1.11.0",
     "sounddevice>=0.5.6",

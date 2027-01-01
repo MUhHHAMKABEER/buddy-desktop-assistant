@@ -49,17 +49,12 @@
   "wake_words": [
     "buddy"
   ],
-  "voice": "Microsoft David Desktop",
-  "voice_rate": 0,
-  "voice_pitch": 1.12,
-  "voice_robot": 0.05,
   "speak_replies": true,
   "sounds": true,
   "mic_gate": 0.006,
   "beam_size": 5,
-  "buddy_cursor_times": 6,
+  "eyes": "white",
   "mic_gate_max": 0.015,
-  "follow_up_seconds": 7,
   "ai_answers": true,
   "ai_models": [
     "openai/gpt-oss-20b",
@@ -81,16 +76,20 @@
     "Chrome"
   ],
   "end_silence": 0.8,
-  "look": "keeper",
-  "camera": "HP HD Camera",
+  "camera": "Integrated Camera",
   "camera_look": true,
   "cloud_speech": true,
-  "natural_voice": true,
-  "natural_voice_name": "troy",
   "ask_below": -0.75,
   "speak_up": true,
   "watch_claude": true,
   "morning_briefing": true,
   "low_battery": 20,
-  "break_after_minutes": 120
+  "break_after_minutes": 120,
+  "voice_name": "peter",
+  "voice_speed": 1.0,
+  "voice_room": 0.25,
+  "listen_seconds": 5,
+  "voice_volume": 2.0,
+  "dodge_size": 1.5,
+  "language": "en"
 }
