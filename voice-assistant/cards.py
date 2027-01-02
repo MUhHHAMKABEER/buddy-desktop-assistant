@@ -391,7 +391,7 @@ def visits(P, got: dict, over, pressed, wide_: int = 0) -> dict:
             d.text(mid, f"+{n - 7}", font=notch.font("segoeui.ttf", P(16)), fill=notch.WHITE, anchor="mm")
         elif not picture:
             d.text(mid, one["trouble"] or ("no photo" if time.time() - one["at"] > 20 else "one moment\u2026"), font=tiny, fill=notch.SECOND, anchor="mm")
-        d.text((x, yy + P(95)), "All photos" if last else at_clock(one["at"]), font=small, fill=notch.WHITE, anchor="lm")
+        d.text((x, yy + P(95)), "All photos" if last else (f"{one['name']}, " if one.get("name") else "") + at_clock(one["at"]), font=small, fill=notch.WHITE, anchor="lm")
         if action is not None:
             hits.append((box, action))
     return {"img": img, "w": w, "h": h, "r": P(notch.OPEN_R), "eyes": (w / 2, -P(12), notch.BLACK), "mark_at": w / 2 + P(52), "hits": hits}
