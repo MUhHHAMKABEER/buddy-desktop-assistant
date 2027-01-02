@@ -104,7 +104,7 @@ class LeftNotch:
         out, age = max(0.0, self.open.x), 9.0 if self.top.reduced else min(9.0, time.time() - self.born)
         mid = self.top.clear(False, P(TALL["level"]))
         state = (self.kind, self.value, round(out, 3), round(self.fill.x, 3), round(self.turn.x, 2), round(self.pop.x, 3), round(self.bump.x, 3), round(self.tall.x),
-                 round(min(age, 0.5), 2), x0, mid)
+                 round(min(age, 0.5), 2), x0, mid, P(100))
         if state == self.painted and self.layer.shown:
             return
         if self.painted is None:

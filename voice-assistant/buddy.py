@@ -2143,7 +2143,7 @@ class Buddy(Phone, showme.Show, paired.Paired, home.AtHome, lock.Lock, visits.Vi
     def whatsapp_news(self, t: str) -> None:
         """Your recent chats, read from the window on this laptop. Nothing is opened, marked as read or sent anywhere."""
         self.ui.set(mood="think", bubble="Checking WhatsApp...")
-        found = whatsapp.recent(self.ui.s)
+        found = whatsapp.recent(self.ui.base)
         if found is None:
             self.reply("I couldn't bring up WhatsApp.", mood="sad")
             return

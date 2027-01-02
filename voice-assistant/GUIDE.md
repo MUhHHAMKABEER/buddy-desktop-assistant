@@ -138,6 +138,8 @@ need the calendar link in `.env`. New songs, screenshots and downloads peek out 
 
 **Lock:** "lock my screen", "lock it", "lock it in five minutes", "don't lock it".
 
+**His size:** he takes the same share of every screen, so he is larger on a large one. `"fit_screen": false` in config.json keeps one size.
+
 **World clock:** "What time is it in London?", "when it's 5 PM in New York, what time is it here?", "time difference with Dubai". "Show my clocks" or the Clock tab shows up to six
 cities; "add Tokyo to my clocks", "remove Dubai from my clocks", or the cross. Zones and summer time come from Windows itself, so it works offline. The timer is in the same tab.
 

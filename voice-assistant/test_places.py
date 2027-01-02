@@ -215,26 +215,27 @@ SC.pop(); n.screens_at = 0; tick(20)
 SMALL = {"full": (2880, 0, 5760, 1620), "work": (2880, 0, 5760, 1620), "primary": False, "real": ((1920, 0), 2 / 3)}
 SC.append(SMALL); n.screens_at = 0; n.set(dock=True); tick(160)
 def glassy():
-    """(middle x, y, height) in real pixels, the way you see him"""
-    if n.goo.mode == "leap": return (n.flight.at[0], n.flight.at[1], n.air_k)
+    """(middle x, y, width against the one on the laptop) in real pixels, the way you see him"""
+    if n.goo.mode == "leap": return (n.flight.at[0], n.flight.at[1], n.air_k * n.wsp.x / WAS)
     (rx, ry), k = notch.screen.real(n._work()); f = n._full_of(n._work())
-    return rx + ((n.box[0] + n.box[2]) / 2 - f[0]) * k, ry + ((n.box[1] + n.box[3]) / 2 - f[1]) * k, k
+    return rx + ((n.box[0] + n.box[2]) / 2 - f[0]) * k, ry + ((n.box[1] + n.box[3]) / 2 - f[1]) * k, k * n.wsp.x / WAS
+WAS = n.wsp.x
 air = n._paint_air
 def spy(frame, x, y, now, dt):
     air(frame, x, y, now, dt); (rx, ry), nk, f = n.there; n.flight.at = rx + (n.goo.x - f[0]) * nk, ry + (n.goo.y - f[1]) * nk
 n._paint_air = spy
-for there, name, ends in ((SC[1], "to the smaller one", 2 / 3), (SC[0], "to the larger one", 1.0)):
+for there, name, ends in ((SC[1], "to the smaller one", 1.0), (SC[0], "to the larger one", 1.0)):
     n.set(goto=there["work"]); seen, deep = [glassy()], []
     for _ in range(130):
         tick(1); seen.append(glassy())
-        if n.goo.mode == "crouch": deep.append(n.goo.y - n.goo.start[1])
+        if n.goo.mode == "crouch": deep.append((n.goo.y - n.goo.start[1]) / n.s)
     sizes, steps = [s[2] for s in seen], [abs(b[0] - a[0]) for a, b in zip(seen, seen[1:])]
     check(f"{name}: ends at its size", abs(sizes[-1] - ends) < 0.01 and n.box[1] == 0, sizes[-1])
     check(f"{name}: never a jump in size", max(abs(b - a) for a, b in zip(sizes, sizes[1:])) < 0.04, max(abs(b - a) for a, b in zip(sizes, sizes[1:])))
     check(f"{name}: no hole on the way", max(steps) < 190, max(steps)); way = [s[0] for s in seen]
     turn = [b - a for a, b in zip(way, way[1:]) if abs(b - a) > 1.5]
     check(f"{name}: back once, then straight on", sum(a * b < 0 for a, b in zip(turn, turn[1:])) == 1, [round(x) for x in turn])
-    check(f"{name}: only a little down", 15 < max(deep) / n.s < 25, max(deep) / n.s)
+    check(f"{name}: only a little down", 15 < max(deep) < 25, max(deep))
     check(f"{name}: the flight window is gone", not n.flight.shown and n.layer.shown)
 n._paint_air = air; SC.pop(); n.screens_at = 0; tick(20)
 
