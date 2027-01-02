@@ -27,11 +27,18 @@ from pathlib import Path
 import numpy as np
 import pyperclip
 
+import activity
 import ai
+import cards
 import commands
+import downloads
 import files
 import reminders
 import screen
+import displays
+import tabs
+import versions
+import whatsnew
 import windows
 import writing
 from assistant import TARGET_RATE, log
@@ -41,7 +48,7 @@ from paster import paste_text
 
 HERE = Path(__file__).resolve().parent
 MINE = HERE / "mine.json"
-NOTE, RECORD, TIMER, STOPWATCH, TARGET = "\ue8d6", "\ue7c8", "\ue916", "\ue916", "\ue7c9"
+NOTE, RECORD, TIMER, STOPWATCH, TARGET, PAUSED = "\ue8d6", "\ue7c8", "\ue916", "\ue916", "\ue7c9", "\ue769"
 TERMINALS = {"windowsterminal", "powershell", "cmd", "conhost", "wt", "mintty", "pwsh"}
 LANGUAGES = {"english": "en", "urdu": "ur", "hindi": "hi", "arabic": "ar", "punjabi": "pa", "spanish": "es",
              "french": "fr", "german": "de", "turkish": "tr", "chinese": "zh", "persian": "fa", "bengali": "bn"}
@@ -84,6 +91,31 @@ def read_document(path: Path) -> str:
     except (OSError, KeyError, zipfile.BadZipFile, subprocess.SubprocessError):
         pass
     return ""
+
+
+# asked in any words: what it is about, and nothing else in the sentence but everyday filling
+_FILL = set("""a how how's about actually again all also an and are at bring buddy budi called can card check could display do does eh everything for from get give have hey how i i'd i'll i'm in information info is it it's its just know let
+ let's like look looks me mean meant my need no not now of ok okay on one open other panel part please pull put read right said say screen see show showing so some stuff section tab tell that that's the thing things
+ this tile tiles time to today today's told too uh um up view wanna want wanted was what what's whats with would yeah you your""".split())
+_ABOUT = [(method, re.compile(p)) for method, p in (
+    ("activity_show", r"\b(?:activit(?:y|ies)|heart ?(?:rates?|beats?)|stress(?: levels?)?|sleep (?:time|data|hours)|my sleep|energy levels?|my energy|health(?: data| stats)?|screen ?time today|my (?:laptop |screen )?usage)\b"),
+    ("news_of_him", r"\b(?:what(?:'s|s| is) new|new (?:things|features|stuff|abilities))\b"),
+    ("timer_show", r"\b(?:timer|countdown)\b"))]
+_ASK = re.compile(r"\b(?:show|see|open|bring|pull|display|check|tell|give|look|what|what's|whats|how|how's|view|read|put|get)\b|^(?:my |the )?(?:activity|heart ?rate)")
+
+
+def about(t: str) -> tuple[str, str] | None:
+    """("activity_show", what exactly) for "I meant show me the activity, the heart rate and stuff"."""
+    t = re.sub(r"[^a-z' ]", " ", t.lower().replace("\u2019", "'"))
+    for method, subject in _ABOUT:
+        found = subject.findall(t)
+        more = {"sleep", "stress", "energy", "heart", "health"} if method == "activity_show" else set()
+        if more and re.search(r"\bwhat(?:'s| is)\b", t) and not re.search(r"\b(?:my|the|show)\b", t):       # "what is stress": a question about the word
+            continue
+        if found and _ASK.search(t) and all(w in _FILL or w in more for w in subject.sub(" ", t).split()) \
+                and not (method == "timer_show" and re.search(r"\b(?:put|get|give|time)\b", t)) and not re.search(r"\bwhat(?:'s| is) (?:a|an) ", t):
+            return method, "activity" if len(found) > 1 or any(f.startswith("activ") for f in found) else found[0]
+    return None
 
 
 def clock(seconds: float) -> str:
@@ -155,6 +187,19 @@ PHRASES: list[tuple[str, str]] = [(rf"{_I}(?:{p})", m) for p, m in [
     (r"(?:hide|stop|turn off)(?: the)? (?:song )?lyrics|lyrics off", "lyrics_off"),
     (r"run(?: the)? command ?: ?(?P<a>.+)", "terminal"),
     (r"(?:how much |show (?:me )?|what(?:'s| is) )(?P<a>(?:my |the )?(?:free )?(?:disk|storage|hard drive)(?: space)?(?: (?:is|do i have))?(?: (?:free|left|available))?)(?: on (?:my|this) (?:laptop|computer|pc))?", "terminal"),
+    # the timer, activity, downloads
+    (r"(?:show|open|see|bring up|display)(?: me)? (?:my |the )?(?:timer|countdown)(?: card| again)?|(?:my|the) timer", "timer_show"),
+    (r"(?:pause|hold|freeze) (?:my |the )?(?:timer|countdown)", "timer_pause"),
+    (r"(?:resume|continue|unpause|go on with|restart) (?:my |the )?(?:timer|countdown)", "timer_go"),
+    (r"(?:add|give me|plus) (?P<a>\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|half an?) (?:more |extra )?(?P<b>seconds?|minutes?|mins?|hours?)(?: more)?(?: (?:to|on|for) (?:my |the )?(?:timer|countdown))", "timer_add"),
+    (r"(?:(?:show|open|see|check|tell|give|display)(?: me)?(?: about)? |what(?:'s|s| is| was)? |how(?:'s|s| is| was)? )?(?:my |the )(?:today'?s )?(?P<a>activity|activities|heart ?(?:rate|beat)|stress(?: level)?|sleep time|energy(?: level)?)(?: (?:card|tiles|today|like|now|looking|doing|for today|so far|right now|like today))*", "activity_show"),
+    (r"(?:show|open)(?: me)? (?:activity|activities|heart rate|sleep time|stress|energy)|activity|how active (?:was|am|have) i(?: been)?(?: today)?|how (?:did i sleep|well did i sleep)(?: last night| today)?(?P<a>)", "activity_show"),
+    (r"(?:(?:what|which)(?:'s|s| is)?(?: the| your| buddy's)?(?: current| latest| new)? (?:version|update)(?: number| name)?(?: (?:are you(?: on| running| now| using)?|is this|do you have|of (?:you|buddy|yourself)|are we on))?|(?:tell me |say )?your version(?: number| name)?|version number|what(?:'s|s| is) your version(?: number| name)?)(?: right now| now)?", "version"),
+    (r"(?:(?:show|tell|list|give)(?: me)? )?(?:(?:all|every one of) (?:of )?(?:your |the )?(?:versions|updates)|(?:your |the )?(?:version|update) history|(?:all )?your (?:old |older |past |previous )versions)(?: so far)?", "version_list"),
+    (r"what can you do now|(?:show|tell)(?: me)? (?:everything|all) (?:you(?:'ve| have)? learn(?:ed|t)|(?:that )?you can do)(?: lately)?", "learned"),
+    (r"(?:so )?what(?:'s|s| is| are)(?: the)? new(?: things| stuff)?(?: (?:with|about|in) (?:you|buddy))?|what(?:'s|s| is) new that you can do|what (?:did|have) you learn(?:ed|t)?(?: new)?|what(?:'s|s| is| has) (?:changed|been added)(?: (?:with|about|in) (?:you|buddy))?|what new (?:things|stuff|features) (?:can you do|do you have)|(?:show|tell)(?: me)? (?:what(?:'s|s| is) new|your new (?:features|things))", "news_of_him"),
+    (r"(?:what(?:'s|s| is)|is (?:anything|something|it|my file)(?: still)?|are (?:my )?(?:files|things)(?: still)?) downloading(?: now| right now)?|how(?:'s| is) (?:my |the )download(?: going| doing)?|(?:is )?(?:my |the )download (?:done|finished|ready)", "downloading"),
+    (r"(?:close|hide|dismiss|get rid of|put away|remove) (?:it|(?:the|my|this|that) (?:activity|activities|timer|what'?s new|card|panel|list|tiles)(?: (?:card|panel|list|tiles))?)", "card_close"),
     # files
     (r"(?:tidy|clean|organi[sz]e|sort)(?: up)? (?:my |the )?downloads?(?: folder)?", "tidy_downloads"),
     (r"find (?:the |my )?(?:files?|documents?) (?:called |named |about )?(?P<a>.+)|where(?:'s| is) (?:my |the )?(?P<b>.+) (?:file|document|pdf|video|picture)", "find_file"),
@@ -191,7 +236,9 @@ PHRASES: list[tuple[str, str]] = [(rf"{_I}(?:{p})", m) for p, m in [
     (r"(?:close|stop|turn off|exit)(?: the)? hologram(?: mode)?|hologram(?: mode)? off", "board_off"),
     (r"(?:show|open)(?: me)? (?:my day|my board|the day board)|full ?-?screen mode", "board_on"),
     (r"(?:close|hide|exit)(?: the| my)? (?:board|day|full ?-?screen(?: mode)?)", "board_off"),
-    (r"(?:go |come )?back to the (?:top|notch)", "dock"),
+    (r"(?:(?:can|could|will) you |please )?(?:(?:go |come |move |get )?back to (?:the |your )?(?:top|notch|home|place|(?:old|original|normal|usual) (?:place|position|spot))|go home)(?: of (?:the|my) screen)?(?: please| now)?", "dock"),
+    (r"(?:(?:can|could|will) you |please )?(?:stick|attach|cling|hang on|hold on|(?:move|put|dock|snap) yourself|sit|stand)(?: yourself)? (?:to|in|on|at|onto) (?:the |my )?"
+     r"(?P<a>(?:(?:top|upper|bottom|lower|left|right)(?: hand)?[ -]*){1,2})(?:corner|side|edge|wall|border)?(?: of (?:the|my) screen)?(?: please| now)?", "stick"),
     (r"(?:use|switch to|change to|(?:change|switch) (?:your |the )?voice to|(?:speak|talk) (?:in|with|like))(?: the| a| your)? "
      r"(?P<a>peter|pete|anna|ana|hannah|alan|allen|george|windows|female|woman|women|girl|lady|male|man|men|guy)(?:'?s)?(?: voice)?",
      "voice_pick"),
@@ -208,6 +255,33 @@ PHRASES: list[tuple[str, str]] = [(rf"{_I}(?:{p})", m) for p, m in [
     (r"stop listening", "keep_off"),
 ]]
 _COMPILED = [(re.compile(p, re.I | re.S), m) for p, m in PHRASES]
+
+
+FEMALE = r"(?:female|woman|women|girl|lady|feminine|anna|ana|hannah)"
+MALE = r"(?:male|man|men|guy|boy|masculine|peter|pete)"
+
+
+def voice_named(t: str) -> str | None:
+    """Whose voice you want, however you say it: "we had a female voice", "sound like a woman", "where is Anna". None: it isn't about his voice."""
+    words = t.split()
+    if len(words) > 16 or re.match(r"(?:type|write|message|tell \w+ (?:that|to)|send|remind|note|search|google|find|look up|play|record|generate|download|who|open)\b", t):
+        return None
+    if re.search(rf"\b(?:{FEMALE}|{MALE}) (?:in|on|from|of) (?:the|this|that|my)\b", t):
+        return None
+    if re.search(r"\bvoice (?:note|message|memo|call|recorder|over)|\bvoices? (?:of|on|in) (?:the|this|that|my) (?:video|song|clip|file|game|movie)", t):
+        return None
+    who = rf"(?:{FEMALE}|{MALE}|alan|allen|george)(?:'?s)?"
+    named = re.search(rf"\b(?P<who>{who})(?: \w+)? voices?\b|\bvoices?\b(?: \w+){{0,4}}? (?P<w2>{who})\b|"
+                      rf"\b(?:speak|talk|sound|be|answer|reply)\b(?: \w+)? (?:like|as|in|with)(?: an?| the)? (?P<w3>{who})\b|^(?:be|become) an? (?P<w4>{who})$", t)
+    if not named:
+        return None
+    last = [m.group() for m in re.finditer(rf"\b{who}\b", t)]       # "not the male voice, the female one": what you say no to goes
+    no = [] if re.match(r"why|how come|aren't|are you not", t) else re.findall(rf"\b(?:not|don't|stop|no more|instead of|without|from|remove)(?: \w+){{0,4}}? ({who})\b", t)
+    left = [w for w in last if w not in no]
+    pick = left[-1] if left else None
+    if pick is None and no:                                    # only "stop the male voice"
+        return "female" if re.fullmatch(MALE + r"(?:'?s)?", no[-1]) else "male"
+    return re.sub(r"'?s$", "", pick) if pick not in (None, "boys") else None
 
 
 class Extras:
@@ -230,15 +304,29 @@ class Extras:
         self.to_say: list[tuple] = []
         self.in_routine = False
         self.clap = bool(self.mine["look"].get("clap"))
+        self.net_was = (None, 0.0)
+        self.start_net()
+        self.start_more()
+        self.start_voice()
+        self.start_daily()
+        self.start_paired()
+        self.start_home()
+        self.activity = activity.Activity()
+        self.downloads = downloads.Downloads([commands.user_folder(x) for x in ("downloads", "desktop", "documents")], log)
+        threading.Thread(target=self.downloads.run, args=(self.arrived,), daemon=True).start()
+        self.start_tabs()
         self.desk = Desk(lambda name, pct: self.ui.set(level=(name, pct)), log)
         self.apply_mine()
 
     def apply_mine(self) -> None:
         look = self.mine["look"]
         self.cfg["facts"] = self.mine["facts"]
+        self.cfg["misheard"] = self.mine.get("misheard", {})       # names he keeps hearing wrongly: see hearing.py
         self.cfg["my_words"] = list(dict.fromkeys(list(self.cfg.get("my_words", [])) + self.mine["words"]))
         if look.get("name"):
             self.wake_words = [look["name"]]
+        if getattr(self, "ear", None):
+            self.ear.listen_for(self.wake_words)
         if look.get("language"):
             self.cfg["language"] = look["language"]
         self.sfx.enabled = bool(self.cfg.get("sounds", True)) and not look.get("silent")
@@ -247,6 +335,13 @@ class Extras:
     def run_extras(self) -> None:
         threading.Thread(target=self.desk.run, daemon=True).start()
         threading.Thread(target=self._clockwork, daemon=True).start()
+        threading.Thread(target=self.tabs.watch, daemon=True).start()
+        threading.Thread(target=self.net_watch, daemon=True).start()
+        threading.Thread(target=self.watch_open, daemon=True).start()
+        self.know.about = self.about_user
+        threading.Thread(target=self.daily_watch, daemon=True).start()
+        if not os.environ.get("BUDDY_TEST"):
+            self.tell_news()
 
     def keep_mine(self) -> None:
         try:
@@ -268,8 +363,24 @@ class Extras:
             finally:
                 self.in_routine = False
             return True
+        if self.face_asked(t) or self.tab_request(t) or self.show_request(text, t) or self.contact_request(text, t) or self.paired_request(t) or self.home_request(t) or self.picked_request(text, t) or self.daily_request(text, t) or self.voice_request(t) or self.more_request(text, t):          # also as a step of the planner
+            return True
+        where = displays.parse(t)                              # windows or himself to another screen
+        if where and self.screens(where) is not False:
+            log(f"Feature: screens ({where['do']})")
+            return True
         polite = re.sub(r"^(?:(?:hey|ok|okay|please|can you|could you|would you|i want to|i wanna|let's)[\s,]+)+", "", plain, flags=re.I)
         polite = re.sub(r"[\s,]+(?:please|for me|now)$", "", polite, flags=re.I)
+        who = voice_named(t)
+        if who:                                                # "we had a female voice", "talk like a man"
+            self.voice_pick(who)
+            log("Feature: voice_pick")
+            return True
+        loose = about(t)
+        if loose:
+            getattr(self, loose[0])(loose[1])
+            log(f"Feature: {loose[0]}")
+            return True
         for pattern, method in _COMPILED:
             m = pattern.fullmatch(polite)
             if m:
@@ -346,6 +457,9 @@ class Extras:
     def live(self) -> tuple[str, str, bool] | None:
         """(icon, words, red) for the small notch while something is running."""
         now = time.time()
+        if self.teaching:
+            n = len(self.teaching.steps)
+            return RECORD, f"{n} step{'s' * (n != 1)}", True
         if self.tape:
             return RECORD, clock(now - self.tape["since"]), True
         if self.stopwatch:
@@ -353,10 +467,171 @@ class Extras:
         if self.focus:
             return TARGET, ("Break " if self.focus["kind"] == "break" else "") + clock(self.focus["end"] - now), False
         timers = self.mem.get("timers", [])
+        net = self._net_lost(now)
+        if net:
+            return "loader:wifi", net, False
         if timers and 0 < timers[0]["due"] - now < 3600:
-            return TIMER, clock(timers[0]["due"] - now), False
+            left = timers[0]["due"] - now
+            return f"ring:{left / max(1, timers[0]['total']):.2f}" if "total" in timers[0] else TIMER, clock(left), False
+        if self.mem.get("paused_timer"):
+            return PAUSED, clock(self.mem["paused_timer"]["left"]), False
+        if self.downloads.now:
+            n = self.downloads.now
+            return "loader:download", downloads.size(n["size"]) + (f" \u00b7 {n['count']}" if n["count"] > 1 else ""), False
         song = self.desk.song()
         return (NOTE, song[0], False) if song and song[2] else None
+
+    # ----------------------------------------------------------- internet and downloads, as small moving signs
+    def _net_lost(self, now: float) -> str | None:
+        """Words for the small notch while the internet is away: for 20 seconds, then only the ring shows it."""
+        s = self.desk.state
+        net, online = s.get("net"), s.get("online")
+        if net is None:
+            return None
+        lost = "No connection" if net == -1 else "No internet" if online is False else None
+        if lost != self.net_was[0]:
+            before, self.net_was = self.net_was, (lost, now)
+            if before[0] and not lost and now - before[1] > 2:
+                self.ui.set(level=("Back online" + (f": {s['netname']}" if s.get("netname") else ""), None))
+        return lost if lost and 1.5 < now - self.net_was[1] < 20 else None
+
+    def arrived(self, name: str) -> None:
+        log("A download finished")
+        at = next((p for x in self.downloads.folders if (p := x / name).exists()), None)
+        if self.home and at:
+            self.home.arrived(str(at))
+        else:
+            self.ui.set(level=(f"Downloaded {name}", None))
+
+    def downloading(self, *_):
+        n = self.downloads.now
+        names = [Path(p).stem for p, f in self.downloads.files.items() if f["grew"] and not Path(p).stem.startswith("Unconfirmed")]
+        self.reply(f"Yes, {names[0] if len(names) == 1 and n['count'] == 1 else str(n['count']) + ' file' + ('s' if n['count'] > 1 else '')}: {downloads.size(n['size'])} so far." if n else
+                   "Nothing is downloading right now.", follow_up=True)
+
+    # ----------------------------------------------------------- the timer and its card
+    def timer_now(self) -> dict | None:
+        """The timer that is running or paused: {"left", "total", "label", "paused"}."""
+        held = self.mem.get("paused_timer")
+        if held:
+            return {**held, "paused": True}
+        t = next((x for x in self.mem.get("timers", []) if "total" in x), None)
+        return {"left": max(0, t["due"] - time.time()), "total": t["total"], "label": t["label"], "paused": False} if t else None
+
+    def _others(self) -> list:
+        """Every timer and reminder but the one on the card."""
+        mine = next((x for x in self.mem.get("timers", []) if "total" in x), None)
+        return [x for x in self.mem.get("timers", []) if x is not mine]
+
+    def timer_start(self, seconds: float, label: str = "", total: float | None = None, others: list | None = None) -> None:
+        others = self.mem.get("timers", []) if others is None else others
+        self.remember(paused_timer=None, timers=sorted(others + [{"due": time.time() + seconds, "label": label, "total": total or seconds}], key=lambda x: x["due"]))
+        self.timer_card()
+
+    def timer_card(self) -> None:
+        do = {m: (lambda m=m: self.timer_start(m * 60, others=self._others())) for m in cards.PRESETS}
+        self.ui.set(sheet={"title": "Timer", "rows": [], "buttons": [], "timer": True, "do": {**do, "stop": self.timer_stop, "pause": self.timer_switch}})
+
+    def timer_stop(self) -> None:
+        if self.mem.get("paused_timer"):
+            self.remember(paused_timer=None)
+        else:
+            self.remember(timers=self._others())
+
+    def timer_switch(self) -> None:
+        """Pause, or go on."""
+        t = self.timer_now()
+        if t and t["paused"]:
+            self.remember(paused_timer=None, timers=sorted(self.mem.get("timers", []) + [{"due": time.time() + t["left"], "label": t["label"], "total": t["total"]}], key=lambda x: x["due"]))
+        elif t:
+            self.remember(timers=self._others(), paused_timer={"left": t["left"], "label": t["label"], "total": t["total"]})
+
+    def card_close(self, *_):
+        """"Close it": only when a card is on show; a timer goes on."""
+        if not self.ui.sheet and not self.old_sheet and time.time() - self.had_sheet > 30:
+            return False
+        self.old_sheet, self.had_sheet = None, 0.0
+        self.ui.set(sheet=None)
+        self.reply("Closed.", follow_up=False, speak=False)
+
+    def timer_show(self, *_):
+        t = self.timer_now()
+        if not t:
+            self.expect = None
+            self.reply("There's no timer running. Say how long, like: set a timer for ten minutes.", follow_up=True)
+            return
+        self.timer_card()
+        self.reply(f"{reminders.spoken(t['left']).capitalize()} left" + (", paused." if t["paused"] else "."), follow_up=True)
+
+    def timer_pause(self, *_):
+        t = self.timer_now()
+        if t and not t["paused"]:
+            self.timer_switch()
+        if t:
+            self.timer_card()
+        self.reply(f"Paused, with {reminders.spoken(t['left'])} left." if t else "There's no timer running.", follow_up=True)
+
+    def timer_go(self, *_):
+        t = self.timer_now()
+        if t and t["paused"]:
+            self.timer_switch()
+        if t:
+            self.timer_card()
+        self.reply(f"Going on, {reminders.spoken(t['left'])} left." if t else "There's no timer running.", follow_up=True)
+
+    def timer_add(self, a, b=None, *_):
+        t, n = self.timer_now(), reminders.parse(f"timer {a} {b or 'minutes'}", datetime.now())
+        if not t or not n:
+            self.reply("There's no timer running.", follow_up=True)
+            return
+        more = round((n[0] - datetime.now()).total_seconds())
+        if t["paused"]:
+            self.remember(paused_timer={"left": t["left"] + more, "label": t["label"], "total": t["total"] + more})
+            self.timer_card()
+        else:
+            self.timer_start(t["left"] + more, t["label"], t["total"] + more, self._others())
+        self.reply(f"Added. {reminders.spoken(t['left'] + more).capitalize()} left.", follow_up=True)
+
+    def tell_news(self) -> None:
+        """After an update, once: only what you have not been shown yet."""
+        news, keep = whatsnew.update(self.mem, time.time())
+        if news:
+            self.remember(**keep)
+            self.ui.set(sheet=whatsnew.sheet(90, news))
+            self.to_say.append((whatsnew.announced(news), "happy"))
+
+    def news_of_him(self, a=None, *_):
+        if re.search(r"\b(?:again|all|everything)\b", a or ""):
+            return self.learned(a)
+        news = whatsnew.asked(self.mem, time.time())
+        self.ui.set(sheet=whatsnew.sheet(60, news) if news else None)
+        self.reply(whatsnew.spoken(news), follow_up=True)
+
+    def version(self, *_):
+        self.reply(f"I'm {versions.spoken()}", follow_up=True)
+
+    def version_list(self, *_):
+        self.ui.set(sheet={"title": "All my versions", "rows": versions.rows(), "buttons": [], "stay": 60})
+        self.reply(f"{len(versions.HISTORY)} versions so far. Now I'm {versions.spoken()}", follow_up=True)
+
+    def learned(self, *_):
+        """Asked for on purpose: the older things too."""
+        self.ui.set(sheet=whatsnew.sheet(60, title="What I learned lately"))
+        self.reply("Here's what I learned lately.", follow_up=True)
+
+    def activity_show(self, a=None, *_):
+        self.ui.set(mood="think", bubble="Reading your activity...")
+        got = self.activity.now()
+        say, soon = activity.say(got, self.ui.battery_state()), {"heart": "Heart rate", "sleep": "Sleep", "stress": "Stress"}
+        for word, name in soon.items():
+            if a and word in a.lower():
+                say = f"{name} is coming soon. For now, here is your activity."
+        if a and "energy" in a.lower():
+            now = self.ui.battery_state()
+            say = f"The laptop's battery is at {now[0]} percent." if now else "I can't read the battery right now."
+        rows = [(f"Activity: laptop on {activity.clock(got['minutes'])}, {got['note']}", None, None), ("Sleep, heart rate, stress: coming soon", None, None)]
+        self.ui.set(sheet={"title": "Activity", "rows": rows, "buttons": [], "activity": got, "health": self.mine.get("health"), "stay": 40})
+        self.reply(say, follow_up=True)
 
     # ----------------------------------------------------------- lists, notes, habits
     def _index(self, words: str, items: list[str]) -> int | None:
@@ -826,6 +1101,87 @@ class Extras:
         threading.Thread(target=work, daemon=True).start()
 
     # ----------------------------------------------------------- windows and system
+    def screens(self, want: dict):
+        """Windows or himself to another screen, himself on all of them, duplicate or extend. False: not about that."""
+        all_ = screen.monitors()
+        if want["do"] == "tell":
+            at = screen.index_at(all_, *self.ui.center()) or 0
+            self.reply(f"You have {len(all_)} screen{'s' if len(all_) > 1 else ''}, and I'm on {displays.name(all_, at)}." if len(all_) > 1 else "You have one screen on.", follow_up=True)
+            return
+        if want["do"] == "both":
+            if want["on"] and len(all_) < 2:
+                self.reply("I can only find one screen right now.", follow_up=True)
+                return
+            self.remember(both_screens=want["on"])
+            self.ui.set(both=want["on"])
+            self.reply("I'm on all your screens now." if want["on"] else "Back to one screen.", follow_up=True)
+            return
+        if want["do"] == "mode":
+            if displays.connected() < 2 and len(all_) < 2:
+                self.reply("I can only find one screen right now.", follow_up=True)
+            elif displays.set_mode(want["mode"]):
+                self.reply({"clone": "Both screens show the same now. Say extend the display to undo it.", "extend": "Your screens are separate again.",
+                            "internal": "Only the laptop screen is on. Say extend the display to undo it.", "external": "Only the other screen is on. Say extend the display to undo it."}[want["mode"]], follow_up=True)
+            else:
+                self.reply("Windows didn't let me change the screens.", mood="sad", follow_up=True)
+            return
+        if len(all_) < 2:
+            self.reply("I can only find one screen right now.", follow_up=True)
+            return
+        using, what = displays.using(all_), want["what"]
+        if what == "last":                                       # "...to my original screen": of what we just talked about
+            recent = getattr(self, "last_moved", None)
+            what = recent[0] if recent and time.time() - recent[1] < 90 else "this"
+        if what == "you":
+            here = screen.index_at(all_, *self.ui.center()) or 0
+            there = displays.resolve(all_, here, want["where"], using, getattr(self, "came_from", None))
+            if isinstance(there, str) or there == here:
+                self.reply(there if isinstance(there, str) else "I'm already on that screen.", follow_up=True)
+                return
+            self.came_from, self.last_moved = here, ("you", time.time())
+            self.ui.set(goto=all_[there]["work"])
+            self.sfx.play("servo")
+            self.reply("Coming over.", follow_up=True)
+            return
+        origins = self.__dict__.setdefault("window_from", {})
+        if what in ("this", "all"):
+            wins = windows.open_windows()
+            wins = wins if what == "all" else [w for w in wins if w["active"]] or [w for w in [self.ui.back_to] if w]
+            if what == "all":
+                wins = [w for w in wins if not windows.user32.IsIconic(w["hwnd"])]
+        else:
+            win = windows.find(what)
+            if not win and want["open"] and self.open_thing(what):
+                end = time.time() + 10
+                while time.time() < end and not win:
+                    time.sleep(0.4)
+                    win = windows.find(what)
+            wins = [win] if win else []
+            if not wins and not commands.parse(f"open {what}", self.cfg).kind in ("app", "shortcut", "url"):
+                return False                                     # not a window at all: let the planner look at it
+        if not wins:
+            self.reply(f"{what.title()} isn't open." if what not in ("this", "all") else "No window is open.", follow_up=True)
+            return
+        moved, there = [], None
+        for w in reversed(wins):                                 # the front one last, so it stays in front
+            here = windows.screen_of(w)
+            there = displays.resolve(all_, here if what != "all" else windows.screen_of(wins[0]), want["where"], using, origins.get(w["hwnd"]))
+            if isinstance(there, str):
+                self.reply(there, follow_up=True)
+                return
+            if there != here:
+                origins[w["hwnd"]] = here
+                if windows.to_screen(w, all_[there], front=what != "all" or w is wins[0]):
+                    moved.append(w["app"])
+        self.last_moved = (what, time.time())
+        label = "All windows are" if what == "all" else f"{wins[0]['app']} is"
+        if moved:
+            self.reply(f"{label} on {displays.name(all_, there)} now.", follow_up=True)
+        elif there is not None and windows.screen_of(wins[0]) == there:
+            self.reply(f"{label} already on {displays.name(all_, there)}.", follow_up=True)
+        else:
+            self.reply(f"I couldn't move {wins[0]['app']}. It may be running as administrator.", mood="sad", follow_up=True)
+
     def snap(self, a, b, c=None, d=None, *_):
         done = []
         for name, side in ((a, b), (c, d)):
@@ -1241,7 +1597,7 @@ class Extras:
                 return
             log(f"Research answered with {len(sources)} sources")
             rows = [(x, None, None) for x in re.split(r"(?<=[.!?])\s+", text)] + \
-                   [(f"Source: {title}", (lambda u=url: webbrowser.open(u)), None) for title, url in sources[:4]]
+                   [(f"Source: {title}", (lambda u=url: tabs.open_url(u)), None) for title, url in sources[:4]]
             self.sheet(topic[:1].upper() + topic[1:], rows, text, [("Copy", lambda: self._copy(
                 text + "\n\n" + "\n".join(f"{t}: {u}" for t, u in sources)))])
         self.background(f"Researching {topic}...", work)
@@ -1329,6 +1685,13 @@ class Extras:
         self.ui.set(dock=True)
         self.reply("Back at the top.")
 
+    def stick(self, a=None, *_):
+        """An edge or a corner by voice; with the mouse he is simply dragged there."""
+        words = re.sub(r"upper", "top", re.sub(r"lower", "bottom", (a or "").lower()))
+        place = (-1 if "left" in words else 1 if "right" in words else 0), (-1 if "top" in words else 1 if "bottom" in words else 0)
+        self.ui.set(stick=place if place != (0, 0) else (0, -1))
+        self.reply("Holding on.")
+
     def net_now(self, *_):
         s = self.desk.state
         bars, name = s.get("net"), s.get("netname")
@@ -1372,9 +1735,13 @@ class Extras:
         a = (a or "").lower()
         name = same.get(a, a) or ("anna" if self.voice.name == "peter" else "peter")
 
+        if a and self.voice.engine_name == name:
+            self._look(f"This is my {'female' if name == 'anna' else 'male'} voice, I'm using it right now.", voice=name)
+            return
+
         def work() -> None:
             if self.voice.use(name):
-                self._look("Okay, this is how I sound now. Say change your voice to switch back.", voice=name)
+                self._look(f"Okay, this is my {'female' if name == 'anna' else 'male'} voice. Say change your voice to switch back.", voice=name)
             else:
                 self.reply("That voice wouldn't start, so I'm using my backup voice for now.", mood="sad")
         self.background("Changing my voice...", work)

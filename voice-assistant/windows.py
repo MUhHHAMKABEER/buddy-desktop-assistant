@@ -143,6 +143,43 @@ def snap(win: dict, side: str) -> None:
                         bottom - top + (seen.top - outer.top) + (outer.bottom - seen.bottom), 0x0014)
 
 
+def screen_of(win: dict) -> int:
+    """The number of the screen a window is on."""
+    import screen
+    user32.MonitorFromWindow.restype, user32.MonitorFromWindow.argtypes = wintypes.HMONITOR, [wintypes.HWND, wintypes.DWORD]
+    full = screen._info(user32.MonitorFromWindow(win["hwnd"], 2))["full"]
+    return next((i for i, m in enumerate(screen.monitors()) if m["full"] == full), 0)
+
+
+def to_screen(win: dict, there: dict, front: bool = True) -> bool:
+    """Move a window to another screen: same place and size there, and full size again if it was."""
+    import screen
+    hwnd = wintypes.HWND(win["hwnd"])
+    here = screen.monitors()[screen_of(win)]["work"]
+    area = there["work"]
+    small, big = bool(user32.IsIconic(hwnd)), bool(user32.IsZoomed(hwnd))
+    if small or big:
+        user32.ShowWindow(hwnd, 9)
+        big = big or bool(user32.IsZoomed(hwnd))                 # it was full size before it was put away
+        if user32.IsZoomed(hwnd):
+            user32.ShowWindow(hwnd, 9)
+    r = wintypes.RECT()
+    user32.GetWindowRect(hwnd, ctypes.byref(r))
+    w, h = min(r.right - r.left, area[2] - area[0] + 16), min(r.bottom - r.top, area[3] - area[1] + 8)
+    fx = (r.left - here[0]) / max(1, here[2] - here[0])
+    fy = (r.top - here[1]) / max(1, here[3] - here[1])
+    x = max(area[0] - 8, min(area[2] - w + 8, round(area[0] + fx * (area[2] - area[0]))))
+    y = max(area[1], min(area[3] - h + 8, round(area[1] + fy * (area[3] - area[1]))))
+    for _ in range(2):                                           # the second time at the other screen's own scale
+        user32.SetWindowPos(hwnd, None, x, y, w, h, 0x0014)
+    if big:
+        user32.ShowWindow(hwnd, 3)
+    if front:
+        focus(win)
+    time.sleep(0.05)
+    return screen.monitors()[screen_of(win)]["full"] == there["full"]
+
+
 class Recent:
     """The window you used just before this one, so one click takes you back to it."""
 

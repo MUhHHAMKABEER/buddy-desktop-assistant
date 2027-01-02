@@ -12,16 +12,24 @@ import math
 import os
 import random
 import threading
+import re
 import time
 from datetime import datetime
 from functools import lru_cache
 
-from PIL import Image, ImageChops, ImageDraw, ImageFont
+from PIL import Image, ImageColor, ImageChops, ImageDraw, ImageFont
 
 import numpy as np
 
+import ambient
+import cards
+import goo
+import home
+import loaders
+import paired
 import board
 import screen
+import urdu
 import windows
 from proactive import busy_screen
 
@@ -171,23 +179,29 @@ class Layer:
 
 
 # ------------------------------------------------------------------ drawing
-BLACK, CARD, CHIP, HOVER, PRESSED = "#000000", "#141519", "#26272B", "#34363C", "#1F2023"
-WHITE, SECOND, BLUE, BLUE_HOVER, RIM = "#FFFFFF", "#A9ABB2", "#2563EB", "#1D4ED8", "#2A2B30"
-GOOD, LOW, CRITICAL = "#5BD97A", "#F2B84B", "#F26B5E"
-EYES = {"white": "#FFFFFF", "blue": "#6EB6FF", "green": "#6FE39A", "yellow": "#FFE169", "orange": "#FFA764",
+BLACK, CARD, CHIP, HOVER, PRESSED = "#000000", "#1D1D1D", "#2C2C2C", "#353535", "#242424"
+WHITE, SECOND, BLUE, BLUE_HOVER, RIM = "#FFFFFF", "#B2B2B2", "#2563EB", "#1D4ED8", "#303030"
+EDGE = 2                                                # the lit line round the notch while a video plays
+GREEN = "#166950"                       # from the user's desktop picture, like the charcoal; both have its fine grain (see grain)
+GOOD, LOW, CRITICAL = GREEN, "#F2B84B", "#F26B5E"
+EYES = {"white": "#FFFFFF", "blue": "#6EB6FF", "green": GREEN, "yellow": "#FFE169", "orange": "#FFA764",
         "pink": "#FF8FB8", "purple": "#C29BFF"}
 MIC, MOON = "\ue720", "\ue708"          # Segoe Fluent Icons
-CABLE, OFFLINE, TRACK = "\ue839", "\uf384", "#3A3C42"     # TRACK: the unlit part of the ring and dots
+CABLE, OFFLINE, TRACK = "\ue839", "\uf384", "#3A3A3A"     # TRACK: the unlit part of the ring and dots
+NOTE, SONG_SHOWN = "\ue8d6", 4.0                           # a song or video: its name for this long, then only how far it is
 PREV, PLAY, PAUSE, NEXT, TICK = "\ue892", "\ue768", "\ue769", "\ue893", "\ue73e"
 
 # logical sizes (multiplied by the display scale)
 EAR, SMALL_R, OPEN_R = 12, 18, 26
 REST = (232, 36)
 LINE = (460, 36)
+PLAYED = 46                                              # the line that shows how far a song or video is
 LEFT, RIGHT, STRIP = 76, 46, 30                          # room for the time, for the status ring, and above a card for both
 OPEN_W = 460
+STAND = 64                                               # how wide he is standing on the left or right edge
 PROMPTER = (620, 190)
 ROWS = 8                                                 # rows shown at once in a list
+TILE, TILES = (176, 99), 6                               # a picture in a list, and how many at once
 TEXT_X = 100                                             # where words start in a card
 MAX_LINES = 10
 CHIPS = [("Brief me", "brief me"), ("My screen", "what's on my screen"),
@@ -210,11 +224,39 @@ def _round_mask(w: int, h: int, r: int) -> Image.Image:
     return big.resize((w, h), Image.Resampling.BOX)
 
 
+@lru_cache(maxsize=1)
+def grain() -> np.ndarray:
+    """The grain of dark paper: short fibres lying sideways, a little uneven. Average 0, spread 1, can be laid side by side."""
+    def soft(a, n, axis):
+        return sum(np.roll(a, i - n // 2, axis) for i in range(n)) / n
+    rng = np.random.default_rng(7)
+    fine, slow = soft(soft(rng.standard_normal((512, 512)), 2, 1), 2, 1), soft(soft(rng.standard_normal((512, 512)), 9, 1), 5, 0)
+    both = fine / fine.std() + 0.45 * slow / slow.std()
+    return (both / both.std()).clip(-2.5, 2.5).astype(np.float32)
+
+
+@lru_cache(maxsize=48)
+def paper(colour: str, w: int, h: int, rough: float = 2.8) -> Image.Image:
+    lay = np.tile(grain(), (h // 512 + 1, w // 512 + 1))[:h, :w, None] * rough
+    return Image.fromarray((np.array(ImageColor.getrgb(colour), np.float32) + lay).clip(0, 255).astype(np.uint8), "RGB")
+
+
+def grainy(image: Image.Image, rough: float = 5.7) -> Image.Image:
+    """The same grain on what is green in it; white, grey and black stay as they are."""
+    a = np.asarray(image, np.float32)
+    r, g, _ = ImageColor.getrgb(GREEN)
+    much = ((a[..., 1] - a[..., 0]) / (g - r)).clip(0, 1)
+    h, w = much.shape
+    return Image.fromarray((a + (np.tile(grain(), (h // 512 + 1, w // 512 + 1))[:h, :w] * much * rough)[..., None]).clip(0, 255).astype(np.uint8), "RGB")
+
+
 def rounded(image: Image.Image, box: tuple, r: int, fill: str, rim: str | None = None) -> None:
     x0, y0, x1, y1 = (int(v) for v in box)
     if rim:
         image.paste(rim, (x0, y0, x1, y1), _round_mask(x1 - x0, y1 - y0, r))
         x0, y0, x1, y1, r = x0 + 1, y0 + 1, x1 - 1, y1 - 1, max(0, r - 1)
+    if fill in (CARD, CHIP, HOVER, PRESSED) and x1 > x0 and y1 > y0:
+        fill = paper(fill, x1 - x0, y1 - y0)
     image.paste(fill, (x0, y0, x1, y1), _round_mask(x1 - x0, y1 - y0, r))
 
 
@@ -261,10 +303,10 @@ def wrap(text: str, face, width: float) -> list[str]:
             line = word
         if line:
             lines.append(line)
-    return lines
+    return [urdu.visual(line) for line in lines]           # Urdu letters joined, right to left
 
 
-def make_way(frame: Image.Image, ear: int, w: int, h: int, r: float, floating: bool, hole: tuple, s: float) -> Image.Image:
+def make_way(frame: Image.Image, ear: int, w: int, h: int, r: float, place: tuple, hole: tuple, s: float) -> Image.Image:
     """Opens the notch around the mouse. hole: (x, y, radius, reach to the left, reach to the right), in frame pixels.
 
     Shapes are kept as distances (below zero = inside), so the notch minus the circle can be blended smoothly: the new
@@ -277,21 +319,16 @@ def make_way(frame: Image.Image, ear: int, w: int, h: int, r: float, floating: b
     x1 = min(frame.width, int(cx + to_right + size + k + fade) + 1)
     if x1 <= x0:
         return frame
-    x, y = np.arange(x0, x1, dtype=np.float32)[None, :] + 0.5, np.arange(h, dtype=np.float32)[:, None] + 0.5
-    qx = np.abs(x - (ear + w / 2)) - (w / 2 - r)
-    qy = np.abs(y - h / 2) - (h / 2 - r) if floating else y - (h - r)
-    body = np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - r
-    if ear:
-        from_side = np.minimum(x, frame.width - x)
-        flare = np.where(from_side <= ear, np.maximum(ear - np.hypot(from_side, np.minimum(y - ear, 0)), y - ear), 1e3)
-        body = np.minimum(body, flare)
+    x, y = np.arange(x0, x1, dtype=np.float32)[None, :] + 0.5, np.arange(frame.height, dtype=np.float32)[:, None] + 0.5
+    left_pad, top_pad = goo.pads(place, ear)[:2]
+    body = goo.distance(x, y, (left_pad, top_pad, left_pad + w, top_pad + h), r, ear, place)
     along = x - np.clip(x, cx - to_left, cx + to_right)
     away = np.hypot(along, y - cy) - size                    # how far outside the opening
     edge = np.maximum(body, -away) + np.maximum(k - np.abs(body + away), 0) ** 2 / (4 * k)
     left = np.clip(0.5 - edge, 0, 1)
     near = np.clip(away / max(fade, 1), 0, 1)
     near = near * near * (3 - 2 * near)                      # words fade to black before the edge reaches them
-    part = frame.crop((x0, 0, x1, h))
+    part = frame.crop((x0, 0, x1, frame.height))
     solid = part.getchannel("A")
     dark = Image.fromarray((near * 255).astype(np.uint8))
     words = Image.composite(part.convert("RGB"), Image.new("RGB", part.size), dark)
@@ -358,7 +395,8 @@ def status_ring(battery: tuple | None, net, size: int, track: str = TRACK) -> Im
         arc(cx, foot, 0.40 * R, 229, 311, 0.135 * R, colour)
         r = 0.2 * R
         d.pieslice((cx - r, foot - r, cx + r, foot + r), 222, 318, fill=colour)
-    return img.resize((img.width // k, size), Image.Resampling.LANCZOS)
+    img = img.resize((img.width // k, size), Image.Resampling.LANCZOS)
+    return grainy(img) if battery and battery[1] else img
 
 
 def draw_eyes(image: Image.Image, cx: float, cy: float, s: float, kind: str, h: float, dx: float, colour: str,
@@ -407,6 +445,8 @@ def draw_eyes(image: Image.Image, cx: float, cy: float, s: float, kind: str, h: 
             d.polygon(((x, y), (x + side * 7 * u, y - 3 * u), (x + side * 7 * u, y + 3 * u)), fill=LOW)
         d.ellipse((x - 1.6 * u, y - 1.6 * u, x + 1.6 * u, y + 1.6 * u), fill=WHITE)
     small = big.resize((pw, ph), Image.Resampling.LANCZOS)
+    if colour == GREEN:
+        small = grainy(small)
     image.paste(small, (int(cx - pw / 2), int(cy - ph / 2)))
 
 
@@ -454,13 +494,22 @@ class NotchWindow:
 
     def __init__(self, buddy, cfg: dict, battery, log=print) -> None:
         self.b, self.battery_state, self.log = buddy, battery, log
+        self.camera, self.home_rest = cfg.get("camera", ""), bool(cfg.get("open_on_rest", True))
         self.s = user32.GetDpiForSystem() / 96
         self.eye_colour = EYES.get(str(cfg.get("eyes", "white")).lower(), WHITE)
         animations = wt.BOOL(True)
         user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(animations), 0)
         self.reduced = not animations.value
 
+        with screen.glass():                                   # from one screen to the other he is drawn in real pixels: both at once, whatever their scales
+            self.flight = Layer("BuddyFlight", through=True)
+        self.behind, self.there, self.big, self.air_k = None, None, 1.0, 1.0       # see _take_off
+        self.glow = Layer("BuddyGlow", through=True)          # the light of the video's colours, under the notch
         self.layer = Layer("BuddyNotch", self._message)
+        self.twins: list[Layer] = []                          # the same notch on your other screens, if you want that
+        self.both, self.places = bool(buddy.mem.get("both_screens")) if hasattr(buddy, "mem") else False, []
+        self.ambient = ambient.Ambient(lambda: self.b.desk.playing() if hasattr(self.b, "desk") else [],
+                                       lambda: cfg.get("video_colours", True) and self.b.mem.get("video_colours", True), log, self.reduced)
         self.pointer = Layer("BuddyPointer", through=True)
         self.pointer_picture = pointer_picture(self.s)
         self.pointer_at, self.pointer_to = (0.0, 0.0), None
@@ -488,16 +537,25 @@ class NotchWindow:
         self.battery, self.battery_at, self.full_screen = None, 0.0, False
 
         self.sheet, self.sheet_id, self.sheet_until = None, 0, 0.0
+        self.waits = None                                     # the loader of what he is waiting for, instead of the usual one
+        self.song_name, self.song_until = None, 0.0
         self.level, self.level_until = None, 0.0
+        self.peek, self.peek_id, self.peek_until = None, 0, 0.0  # something new for a moment: a song, a screenshot, a file, a meeting
+        self.empty_home, self.mirror = home.Home(self.b), None
+        self.still = (0, 0, 0.0, False)                        # the mouse resting on him: where, since when, clicked there
+        self.link, self.link_until = None, 0.0                 # what just connected by Bluetooth: (kind, battery)
         self.prompter = None                                  # {"img", "at", "speed"} while a script is scrolling
         self.wear, self.glass = None, False
-        self.floating, self.grab = False, None                # dragged off the top edge / where the drag began
+        self.grab = None                                      # where the drag began
+        self.goo, self.lift, self.task_at = goo.Goo(self.s), Spring(0), 0.0
+        self.box, self.away_since, self.stay_away = (0, 0, 1, 1), None, 60 * float(cfg.get("home_after", 60))
         self.board = board.Boards(self)
         # making way for the mouse: where the opening is, how big, and how far it stretches to each side
         self.arrow_h = pointer_height(self.s)
         self.dodge, self.reach = bool(cfg.get("dodge", True)), float(cfg.get("dodge_size", 1.5)) * self.arrow_h
         import bubble
         import hud
+        import phonecard
         import side
         import signals
         import usage
@@ -506,6 +564,7 @@ class NotchWindow:
         self.left = hud.LeftNotch(self, bool(cfg.get("left_notch", True)))
         self.signals = signals.Signals(lambda kind, value: self.set(hud=(kind, value)), log)
         self.app = bubble.AppBubble(self, bool(cfg.get("recent_app", True)))
+        self.phone = phonecard.PhoneCard(self)
         self.recent, self.back_to = windows.Recent(), None    # the window you were in before this one
         self.hole, self.stretch, self.hole_at = Spring(0), (Spring(0), Spring(0)), (0.0, 0.0)
         DragAcceptFiles(self.layer.hwnd, True)
@@ -515,20 +574,167 @@ class NotchWindow:
 
     # ----------------------------------------------------------- the outside world
     def set(self, **kw) -> None:                              # thread-safe: called from any thread
+        if kw.get("sheet"):
+            self.b.phone_rows(kw["sheet"])
         self.b.ui_q.put(kw)
 
     def center(self) -> tuple[int, int]:
-        return self.anchor[0], self.anchor[1] + round(self.hsp.x) // 2
+        return round((self.box[0] + self.box[2]) / 2), round((self.box[1] + self.box[3]) / 2)
 
     def stand_at(self, work: tuple) -> None:
         """Top centre of the given screen area."""
-        self.anchor, self.floating = ((work[0] + work[2]) // 2, work[1]), False
+        self.anchor, self.place, self.away_since = ((work[0] + work[2]) // 2, work[1]), goo.HOME, None
+        if hasattr(self, "goo"):
+            self.goo.rest()
         self.painted = None
+
+    def leap_to(self, work: tuple) -> None:
+        """To another screen: he pulls back from it, pushes himself across, and his strands take hold of the edge there."""
+        mine, mid = self._work(), ((work[0] + work[2]) // 2, work[1])
+        if tuple(work) == tuple(mine) or self.reduced or not self.layer.shown or self.grab:
+            self.stand_at(work)
+            return
+        g = self.goo
+        if g.mode == "crouch":                                 # he had not left yet
+            g.then = goo.HOME, mid
+            return
+        if g.mode in ("leap", "fly"):                          # in the air already: on from there
+            self._take_off(goo.HOME, mid)
+            return
+        g.crouch(self.place, self.box, self._area(), mid, (goo.HOME, mid))
+
+    def _take_off(self, place: tuple, mid: tuple) -> None:
+        """Across. Windows shows him larger or smaller on a screen with another scale and leaves a gap between the two, so the whole
+        flight is worked out on the new screen's measure, and his size goes over from the old one to the new one on the way."""
+        g, old = self.goo, self._work()
+        (ox, oy), k = screen.real(old)
+        full, now = self._full_of(old), self.air_k if g.mode == "leap" else k
+        flying = g.mode == "leap"
+        x, y = ox + (g.x - full[0]) * k, oy + (g.y - full[1]) * k
+        area, held = self._area(), self.place
+        g.leap()
+        if not flying:
+            self.flight.raise_top()
+            self.behind = g.strands, held, area, full
+        g.strands = []
+        self._settle(place, mid)
+        new = self._work()
+        (nx, ny), nk = screen.real(new)
+        full = self._full_of(new)
+        g.x, g.y = full[0] + (x - nx) / nk, full[1] + (y - ny) / nk
+        g.start, self.there, self.big = (g.x, g.y), ((nx, ny), nk, full), now / nk
+
+    def _paint_air(self, frame: Image.Image, x: int, y: int, now: float, dt: float) -> None:
+        """Him between two screens, and what still hangs on the edge he came from."""
+        g, ((nx, ny), nk, full) = self.goo, self.there
+        t = min(1.0, g.sunk / 0.8)
+        self.air_k = k = nk * (self.big + (1 - self.big) * t * t * (3 - 2 * t))
+        if abs(k - 1) > 0.004:
+            frame = frame.resize((max(1, round(frame.width * k)), max(1, round(frame.height * k))), Image.BILINEAR)
+        at = round(nx + (g.x - full[0]) * nk + (x - g.x) * k), round(ny + (g.y - full[1]) * nk + (y - g.y) * k)
+        with screen.glass():
+            self.flight.paint(frame, *at)
+        strands, place, area, whole = self.behind
+        for s in strands:
+            s.left = max(0.0, s.left - dt / 0.2)
+        left = goo.drops(strands, place, area, whole, now, self.s)
+        self.layer.paint(*(left or (Image.new("RGBA", (2, 2)), area[0], area[1])))
+
+    def _full_of(self, work: tuple) -> tuple:
+        screens = self.seen_screens()
+        return screens[screen.index_at(screens, (work[0] + work[2]) // 2, (work[1] + work[3]) // 2) or 0]["full"]
+
+    # ----------------------------------------------------------- where he is: an edge, a corner or in the open
+    @property
+    def floating(self) -> bool:
+        return self.place == goo.AIR
+
+    @property
+    def away(self) -> bool:
+        """Not at the top middle, where he lives."""
+        work = self._work()
+        return self.place != goo.HOME or bool(self.grab and self.grab[3]) or abs(self.anchor[0] - (work[0] + work[2]) // 2) > 2
+
+    @property
+    def upright(self) -> bool:
+        """On the left or right edge he is a standing strip."""
+        return bool(self.place[0]) and not self.place[1]
+
+    def _area(self) -> tuple:
+        """What he can sit on: the screen, and the taskbar while it is out."""
+        x0, y0, x1, y1 = self._work()
+        return x0, y0, x1, y1 - round(self.lift.x)
+
+    def _at(self, w: float, h: float) -> tuple[int, int]:
+        """The top left corner of a body this big, at the place he is."""
+        (x0, y0, x1, y1), (sx, sy), ear = self._area(), self.place, self.px(EAR)
+        room = ear if sy else 0
+        x = x0 if sx < 0 else x1 - w if sx > 0 else max(x0 + room, min(x1 - w - room, self.anchor[0] - w // 2))
+        y = y0 if sy < 0 else y1 - h if sy > 0 else max(y0 + ear, min(y1 - h - ear, self.anchor[1] - h // 2)) if sx else max(y0, min(y1 - h, self.anchor[1]))
+        return round(x), round(y)
+
+    def _inset(self, w: int, h: int, size: tuple) -> tuple[int, int]:
+        """Where a view lies on a body that is still growing: it stays with the edge."""
+        (sx, sy), (cw, ch) = self.place, size
+        return 0 if sx < 0 else w - cw if sx > 0 else (w - cw) // 2, h - ch if sy > 0 else (h - ch) // 2 if sx and not sy else 0
+
+    def beside(self, size: float, gap: float) -> tuple[float, float, int, int]:
+        """The middle of a small round thing next to him, and which way it comes out from under him."""
+        x0, y0, x1, y1 = self.box
+        area, free = self._area(), gap + (0 if self.floating else self.px(EAR)) + size / 2
+        if self.upright:
+            down = y1 + free + size / 2 < area[3]
+            return (x0 + x1) / 2, y1 + free if down else y0 - free, 0, 1 if down else -1
+        line = y1 - self.px(REST[1]) / 2 if self.place[1] > 0 else y0 + self.px(REST[1]) / 2
+        right = self.place[0] <= 0 and x1 + free + size / 2 < area[2]
+        return x1 + free if right else x0 - free, line, 1 if right else -1, 0
+
+    def clear(self, right: bool, h: int) -> int:
+        """The middle of a tab this high on the left or right edge, out of his way."""
+        x0, y0, x1, y1 = self._work()
+        mid, space = (y0 + y1) // 2, self.px(EAR + 14)
+        top, low = self.box[1] - space, self.box[3] + space
+        if self.place[0] != (1 if right else -1) or low <= mid - h / 2 or top >= mid + h / 2:
+            return mid
+        return round(low + h / 2 if low + h < y1 else top - h / 2)
+
+    def _taskbar(self) -> int:
+        """How far a hidden taskbar has come out over the area he sits on."""
+        x0, y0, x1, y1 = self._work()
+        for name in ("Shell_TrayWnd", "Shell_SecondaryTrayWnd"):
+            window, box = user32.FindWindowW(name, None), wt.RECT()
+            if window and user32.IsWindowVisible(window) and user32.GetWindowRect(window, ctypes.byref(box)):
+                if box.left < x1 and box.right > x0 and box.right - box.left > box.bottom - box.top and y1 - self.px(90) < box.top < y1 - self.px(6):
+                    return y1 - box.top
+        return 0
+
+    def travel(self, place: tuple, work: tuple | None = None) -> None:
+        """He goes to another edge by himself: into this one and out of that one."""
+        work = work or self._work()
+        mid = (work[0] + work[2]) // 2, {-1: work[1], 1: work[3] - 2, 0: (work[1] + work[3]) // 2}[place[1]]
+        mid = {-1: work[0] + 1, 1: work[2] - 2, 0: mid[0]}[place[0]], mid[1]
+        if self.place == place and abs(self.anchor[0] - mid[0]) < 3 and not self.grab:
+            return
+        if self.reduced or not self.layer.shown:
+            self.goo.rest()
+            self._settle(place, mid)
+        elif self.floating:
+            self.goo.x, self.goo.y = (self.box[0] + self.box[2]) / 2, (self.box[1] + self.box[3]) / 2
+            self._settle(place, mid)
+            self.goo.still = 0.0
+            self.goo.let_go()
+        else:
+            self.goo.mode, self.goo.sunk, self.goo.then = "sink", 0.0, (place, mid)
+
+    def _settle(self, place: tuple, anchor: tuple) -> None:
+        self.place, self.anchor, self.painted = place, anchor, None
+        self.away_since = time.time() if self.away else None
 
     def run(self) -> None:
         SetTimer(self.layer.hwnd, 1, 15, None)
         if self.side.on:
             threading.Thread(target=self.usage.run, daemon=True).start()
+        self.ambient.start()
         if self.left.on:
             threading.Thread(target=self.signals.run, daemon=True).start()
         msg = wt.MSG()
@@ -573,7 +779,7 @@ class NotchWindow:
                 self.pressed = self._hit(lp)
                 at = wt.POINT()
                 GetCursorPos(ctypes.byref(at))
-                self.grab = [at.x, at.y, self.anchor, False]
+                self.grab = [at.x, at.y, self.box, False]
                 SetCapture(self.layer.hwnd)
                 return 0
             if msg == 0x0202:                                  # left button up
@@ -599,12 +805,43 @@ class NotchWindow:
         x, y, start, moving = self.grab
         if not moving and abs(at.x - x) + abs(at.y - y) < self.px(10):
             return False
+        if not moving and isinstance(self.pressed, tuple) and self.pressed[0] == "file":
+            self._hand_over(self.pressed[1])
+            return True
+        if not moving:
+            self.goo.x, self.goo.y = (start[0] + start[2]) / 2, (start[1] + start[3]) / 2
+            if not self.reduced:
+                self.goo.take(self.place, start, self._area())
+            self.place, self.painted = goo.AIR, None
         self.grab[3] = True
         self.hover = self.panel = False
         self.over = self.pressed = None
-        self.anchor = (start[0] + at.x - x, max(self._work()[1], start[1] + at.y - y))
-        self.floating = self.anchor[1] > self._work()[1] + self.px(10)
+        self._follow_hand(0.0)
         return True
+
+    def _hand_over(self, path: str) -> None:
+        """A screenshot or a file pulled off him: it goes where you let go, and he stays where he is."""
+        ReleaseCapture()
+        self.grab = self.pressed = None
+        self.peek_until = time.time() + 30                     # stays until you have let go
+        took = home.drag_out(self.layer.hwnd, path)            # meanwhile Windows keeps his clock going
+        self.hover, self.hover_t, self.over = False, time.time(), None
+        self.peek_until = time.time() + 0.6
+        self.log(f"A file was dragged out of the notch: {'taken' if took else 'not dropped'}")
+
+    def _follow_hand(self, dt: float) -> None:
+        """Under the mouse, wherever he was taken, and never beyond the screen the mouse is on."""
+        at = wt.POINT()
+        GetCursorPos(ctypes.byref(at))
+        x, y, start, _ = self.grab
+        w, h = self.wsp.x, self.hsp.x
+        off = max(-w / 2 + self.px(8), min(w / 2 - self.px(8), (start[0] + start[2]) / 2 - x)), max(-h / 2 + self.px(4), min(h / 2 - self.px(4), (start[1] + start[3]) / 2 - y))
+        screens = screen.monitors()
+        i = screen.index_at(screens, at.x, at.y)
+        x0, y0, x1, y1 = screens[i]["work"] if i is not None else self._work()
+        cx, cy = max(x0 + w / 2, min(x1 - w / 2, at.x + off[0])), max(y0 + h / 2, min(y1 - h / 2, at.y + off[1]))
+        self.goo.moved(cx, cy, dt)
+        self.anchor = round(cx), round(cy - h / 2)
 
     def _work(self) -> tuple:
         screens = screen.monitors()
@@ -612,9 +849,43 @@ class NotchWindow:
         return screens[i or 0]["work"]
 
     def _drop(self) -> None:
-        work = self._work()
-        if self.anchor[1] < work[1] + self.px(24):             # back at the top edge: dock in the middle
-            self.stand_at(work)
+        """Near an edge or a corner he takes hold of it; in the open he stays in the air."""
+        area, (x0, y0, x1, y1) = self._area(), self._hand_box()
+        place, mid = goo.near((x0, y0, x1, y1), area, self.px(goo.HOLD)), (area[0] + area[2]) // 2
+        cx, cy = round((x0 + x1) / 2), round((y0 + y1) / 2)
+        if place == goo.HOME and abs(cx - mid) < self.px(goo.MIDDLE):
+            cx = mid
+        self._settle(place, (cx, round(y0)) if place == goo.AIR else (cx, area[1]) if place[1] < 0 else (max(area[0], min(area[2] - 1, cx)), cy))
+        if self.reduced:
+            self.goo.rest()
+        else:
+            self.goo.let_go()
+
+    def _rested_on(self, now: float) -> None:
+        """The mouse lies still on him for two seconds, without a click: he opens. A click there was meant for what is behind him."""
+        at = wt.POINT()
+        GetCursorPos(ctypes.byref(at))
+        x0, y0, x1, y1 = self.box
+        inside, pad = x0 <= at.x < x1 and y0 <= at.y < y1, self.px(8)
+        if self.panel and not (x0 - pad <= at.x < x1 + pad and y0 - pad <= at.y < y1 + pad) and self.hover:
+            self.hover, self.hover_t = False, now              # he opened by himself, so Windows doesn't tell him that you left
+        x, y, since, clicked = self.still
+        if not inside:
+            self.still = (at.x, at.y, now, False)
+            return
+        clicked = clicked or bool(GetAsyncKeyState(1) & 0x8000)
+        if abs(at.x - x) + abs(at.y - y) > 2:
+            self.still = (at.x, at.y, now, clicked)
+        else:
+            self.still = (x, y, since, clicked)
+            if now - since > 2 and not clicked and not self.panel and not self.goo.on and self.home_rest:
+                self.panel = self.hover = True
+                self.hover_t = now
+                self.still = (x, y, now, True)                 # once, until the mouse has left
+
+    def _hand_box(self) -> tuple:
+        w, h = self.wsp.x / 2, self.hsp.x / 2
+        return self.goo.x - w, self.goo.y - h, self.goo.x + w, self.goo.y + h
 
     def _dropped(self, handle: int) -> None:
         paths = []
@@ -640,6 +911,18 @@ class NotchWindow:
             self.sheet = None
             if self.b.state == "reply":
                 self.b.dismiss()
+        elif isinstance(action, tuple) and action[0] in ("file", "copy", "link", "list"):
+            self.sheet_until = self.peek_until = time.time() + 20 if self.sheet else time.time() + 0.3
+            do, what = action
+            self.b.jobs.put(("call", None, lambda: home.open_file(what) if do == "file" else os.startfile(what) if do == "link" else self._home().list_day(what) if do == "list"
+                             else (home.copy_file(what), self.b.ui.set(level=("Copied. Paste it anywhere", None)))))
+        elif isinstance(action, tuple) and action[0] == "day":
+            self._home().choose(action[1])
+        elif isinstance(action, tuple) and action[1] in ("next song", "previous song", "pause") and hasattr(self.b, "media"):
+            self.b.jobs.put(("call", None, lambda: self.b.media(action[1])))
+        elif action == "mirror":
+            self.panel = self.hover = False
+            self.b.ui.set(sheet={"title": "Mirror", "mirror": True, "rows": [], "buttons": [], "stay": 60})
         elif action == "more" and self.sheet:
             self.sheet["page"] = self.sheet.get("page", 0) + 1
             self.sheet_id += 1
@@ -652,7 +935,7 @@ class NotchWindow:
         elif action:                                           # ("say", words)
             self.panel = False
             self.b.click_say(action[1])
-        elif self.panel:
+        elif self.panel or self.sheet:                         # beside a button: nothing
             return
         elif self.b.state == "reply":
             if not self._asking():
@@ -691,7 +974,16 @@ class NotchWindow:
             return "prompter", None, ""
         answering = self.mood == "listen" and getattr(self.b, "following", False)      # the list stays while he waits for more
         if self.sheet and (not busy or answering) and not self._asking():
-            return "sheet", None, self.sheet_id
+            t = self.b.timer_now() if self.sheet.get("timer") else None
+            if t or not self.sheet.get("timer"):
+                if self.sheet.get("home"):
+                    return "sheet", None, (self.sheet_id, *self._home_words())
+                return "sheet", None, (self.sheet_id, max(0, round(t["left"])), t["paused"], t["total"]) if t else self.sheet_id
+            self.sheet = None                                  # stopped or over
+        if self.link and now < self.link_until and not self.bubble and not busy:
+            return "link", None, self.link
+        if self.peek and now < self.peek_until and not self.bubble and not busy and not self.panel:
+            return "peek", None, self.peek_id
         if self.level and now < self.level_until and not self.bubble and not busy:
             return "level", None, self.level
         if self.bubble:
@@ -712,25 +1004,80 @@ class NotchWindow:
         if self.mood == "think":
             return "line", None, "Working on it"
         if self.panel:
-            return "panel", None, self._song()
+            return "panel", None, self._home_words()
         lyric = self.b.desk.lyric() if hasattr(self.b, "desk") else None
         if lyric:
             return "line", None, lyric
-        return "rest", None, self.b.live() if hasattr(self.b, "live") else None
+        live = self.b.live() if hasattr(self.b, "live") else None
+        if live and live[0] == NOTE:                           # small: the name only when it is new, then a line under the eyes
+            if live[1] != self.song_name:                      # (the peek says it, when there is one)
+                self.song_name, self.song_until = live[1], now + (0 if getattr(self.b, "home", None) else SONG_SHOWN)
+            live = ("song", live[1] if now < self.song_until else None, False)
+        return "rest", None, live
 
-    def _song(self):
-        song = self.b.desk.song() if hasattr(self.b, "desk") else None
-        return song and (song[0], song[2], self.b.desk.lyrics_on)
+    @staticmethod
+    def _kind(name: str, words):
+        """What is shown, without the number that is counting: new words fade in, a new second just appears."""
+        if name == "rest" and words and words[0] != "song":
+            return words[0].split(":")[0] if words[0].startswith("ring:") else words[0]
+        if name == "sheet" and isinstance(words, tuple):       # a timer: only its number changes
+            return words[0]
+        if name == "panel":
+            return None
+        return words[0] if name == "level" and words[1] is not None else words
+
+    def _played(self) -> float | None:
+        """How much of the song or video is over, 0 to 1. None for a live stream or when it isn't known."""
+        desk = getattr(self.b, "desk", None)
+        s = desk.state if desk else {}
+        length = float(s.get("length") or 0)
+        if not s.get("playing") or not 5 < length < 86400:
+            return None
+        return max(0.0, min(1.0, (float(s.get("position") or 0) + time.time() - getattr(desk, "read_at", time.time())) / length))
+
+    def _home(self):
+        return getattr(self.b, "home", None) or self.empty_home
+
+    def _home_words(self) -> tuple:
+        """What plays (name, who, playing, lyrics shown), the second it is at and how long it is, and whether anything else changed."""
+        desk = getattr(self.b, "desk", None)
+        song = desk.song() if desk else None
+        s, part = desk.state if song else {}, self._played() if song and song[2] else None
+        length = float(s.get("length") or 0) if song else 0.0
+        at = part * length if part is not None else min(length, float(s.get("position") or 0)) if song and 5 < length < 86400 else None
+        return song and (*song, desk.lyrics_on), None if at is None else int(at), round(length), self._home().seen
 
     def _fits(self, words: str) -> bool:
         return "\n" not in words and font("seguisb.ttf", self.px(13)).getlength(words) <= self.px(LINE[0] - LEFT - RIGHT - 84)
 
     def _build(self, key: tuple) -> dict:
-        """A view with the time and the status ring in its top corners."""
+        """A view with the time and the status ring in its top corners, never higher than the screen."""
+        c = self._whole(key)
+        area = self._work()
+        most = area[3] - area[1] - self.px(12)
+        if c["h"] <= most or key[0] == "rest":
+            return c
+        f = most / c["h"]
+        c["w"], c["h"] = round(c["w"] * f), most
+        c["img"] = c["img"].resize((c["w"], c["h"]), Image.LANCZOS)
+        c["eyes"] = (c["eyes"][0] * f, c["eyes"][1] * f, c["eyes"][2])
+        c["hits"] = [(tuple(v * f for v in box), action) for box, action in c["hits"]]
+        for name in ("ring", "mark", "played"):
+            if name in c:
+                c[name] = tuple(v * f for v in c[name])
+        if "loader" in c:
+            c["loader"] = (c["loader"][0], *(v * f for v in c["loader"][1:3]), max(4, round(c["loader"][3] * f)))
+        if "ring" in c:
+            c["ring"] = tuple(round(v) for v in c["ring"])
+        return c
+
+    def _whole(self, key: tuple) -> dict:
         name, stamp, battery = key[0], key[5], key[6]
         c = self._body(key)
+        if name in ("link", "peek"):                           # for a moment nothing else: no time, no ring
+            return c
         if name == "rest":
-            return self._with_ring(c, key, c["h"] / 2)
+            return c if key[7] else self._with_ring(c, key, c["h"] / 2)
         if name in ("card", "ask", "sheet"):                   # a strip above the card
             up, img = self.px(STRIP), c["img"]
             c["img"] = Image.new("RGB", (c["w"], c["h"] + up), BLACK)
@@ -739,11 +1086,18 @@ class NotchWindow:
             c["eyes"] = (c["eyes"][0], c["eyes"][1] + up, c["eyes"][2])
             c["hits"] = [((x0, y0 + up, x1, y1 + up), action) for (x0, y0, x1, y1), action in c["hits"]]
             if name == "sheet":
-                c["mark"] = (c["w"] / 2, self.px(18))
+                c["mark"] = (c.get("mark_at", c["w"] / 2), self.px(18))
         y = self.px(23 if name == "panel" else 18)
         ImageDraw.Draw(c["img"]).text((self.px(14), y), stamp.strftime("%I:%M %p").lstrip("0"),
                                       font=font("seguisb.ttf", self.px(12)), fill=WHITE, anchor="lm")
-        return self._with_ring(c, key, y)
+        c = self._with_ring(c, key, y)
+        if name == "sheet" and not any(a == "close" for _, a in c["hits"]):        # a card without a Close button
+            x, r, over, pressed = c["ring"][0] - self.px(18), self.px(11), key[3], key[4]
+            box = (x - r, y - r, x + r, y + r)
+            rounded(c["img"], box, r, PRESSED if pressed == "close" else HOVER if over == "close" else CHIP)
+            ImageDraw.Draw(c["img"]).text((x, y), "\ue711", font=font("SegoeIcons.ttf", self.px(9)), fill=WHITE, anchor="mm")
+            c["hits"].insert(0, (box, "close"))
+        return c
 
     def _with_ring(self, c: dict, key: tuple, y: float) -> dict:
         """The status ring, which is also the Wi-Fi button."""
@@ -754,19 +1108,59 @@ class NotchWindow:
         c["ring"] = (start, 0, c["w"], low)                    # this corner never makes way for the mouse
         return c
 
+    def _link(self, what: str, level: int | None, stamp, battery) -> dict:
+        """Something just connected: what it is on the left, its battery on the right, as wide as at rest so nothing jumps."""
+        P, bold = self.px, font("seguisb.ttf", self.px(12))
+        side = P(14) + int(bold.getlength(stamp.strftime("%I:%M %p").lstrip("0")))
+        w, h = 2 * (max(side, P(14) + self._status(None, 0, 0, battery)) + P(36)), P(REST[1])
+        img = Image.new("RGB", (w, h), BLACK)
+        d = ImageDraw.Draw(img)
+        if what == paired.BUDS:
+            sign = paired.buds(P(21))
+            img.paste(sign, (P(16), (h - sign.height) // 2), sign)
+        else:
+            d.text((P(16), h / 2), paired.SIGNS.get(what, paired.SIGNS[paired.OTHER]), font=font("SegoeIcons.ttf", P(18)), fill=WHITE, anchor="lm")
+        size = P(25)
+        x, y = w - P(15) - size, (h - size) // 2
+        if level is None:                                      # it hasn't said its battery: only that it is connected
+            d.text((x + size / 2, h / 2), TICK, font=font("SegoeIcons.ttf", P(14)), fill=WHITE, anchor="mm")
+        else:
+            low = level <= 20
+            ring = loaders.ring(size, level / 100, P(2.6), CRITICAL if low else GREEN, TRACK, BLACK)
+            img.paste(ring if low else grainy(ring), (x, y))
+            d.text((x + size / 2, h / 2), str(level), font=font("segoeuib.ttf", P(9.5 if level < 100 else 8)), fill=WHITE, anchor="mm")
+        return {"img": img, "w": w, "h": h, "r": P(SMALL_R), "eyes": (w / 2, h / 2, BLACK), "hits": []}
+
     def _body(self, key: tuple) -> dict:
         """The still part of a view: words, card and buttons. Eyes and moving marks are added each frame."""
         name, said, words, over, pressed, stamp, battery = key[:7]
         P = self.px
-        if name in ("rest", "line", "level", "prompter"):
-            w, h = (P(v) for v in {"rest": REST, "prompter": PROMPTER}.get(name, LINE))
+        if name in ("rest", "line", "level", "prompter", "link"):
+            w, h = (P(v) for v in {"rest": REST, "link": REST, "prompter": PROMPTER}.get(name, LINE))
         else:
             w = P(OPEN_W)
         hits: list[tuple] = []
         small, body_face = font("segoeui.ttf", P(12)), font("segoeui.ttf", P(14))
         bold = font("seguisb.ttf", P(12))
 
+        if name == "link":
+            return self._link(*words, stamp, battery)
+        if name == "peek":
+            return home.peek(P, self.peek, over, pressed)
+        if name == "rest" and key[7]:
+            return self._strip(words, stamp, battery, over == "wifi")
         if name == "rest":
+            if words and words[0] == "song" and words[1]:      # the name of what just started, in place of the time
+                title = urdu.visual(clip(words[1], bold, P(104)))
+                eyes = P(32) + int(bold.getlength(title)) + P(28)
+                w = eyes + P(26) + self._status(None, 0, 0, battery) + P(14)
+                img = Image.new("RGB", (w, h), BLACK)
+                d = ImageDraw.Draw(img)
+                d.text((P(14), h / 2), NOTE, font=font("SegoeIcons.ttf", P(12)), fill=SECOND, anchor="lm")
+                d.text((P(32), h / 2), title, font=bold, fill=WHITE, anchor="lm")
+                return {"img": img, "w": w, "h": h, "r": P(SMALL_R), "eyes": (eyes, h / 2, BLACK), "hits": hits}
+            song = bool(words) and words[0] == "song"
+            words = None if song else words
             clock = stamp.strftime("%I:%M %p").lstrip("0")
             after = P(14) + int(bold.getlength(clock)) + P(10)
             side = after - P(10)
@@ -780,14 +1174,20 @@ class NotchWindow:
             d = ImageDraw.Draw(img)
             d.text((P(14), h / 2), clock, font=bold, fill=WHITE, anchor="lm")
             if words:
-                d.text((after, h / 2), icon, font=font("SegoeIcons.ttf", P(12)), fill=CRITICAL if red else SECOND, anchor="lm")
+                if icon.startswith("ring:"):                   # a timer: what is left of it
+                    img.paste(loaders.ring(P(13), float(icon[5:]), P(2.4), cards.CYAN, cards.DARK, BLACK), (after, (h - P(13)) // 2))
+                elif not icon.startswith("loader:"):
+                    d.text((after, h / 2), icon, font=font("SegoeIcons.ttf", P(12)), fill=CRITICAL if red else SECOND, anchor="lm")
                 d.text((after + P(18), h / 2), live, font=bold, fill=WHITE, anchor="lm")
-            return {"img": img, "w": w, "h": h, "r": P(SMALL_R), "eyes": (w / 2, h / 2, BLACK), "hits": hits}
+            c = {"img": img, "w": w, "h": h, "r": P(SMALL_R), "eyes": (w / 2, h / 2 - (P(3) if song else 0), BLACK), "hits": hits}
+            if words and icon.startswith("loader:"):
+                c["loader"] = (icon[7:], after + P(6), h / 2, P(16))
+            return {**c, "played": (w / 2, h - P(7))} if song else c
 
         if name == "line":
             img = Image.new("RGB", (w, h), BLACK)
             face = font("seguisb.ttf", P(13))
-            ImageDraw.Draw(img).text((P(LEFT + 44), h / 2), clip(words, face, w - P(LEFT + RIGHT + 84)), font=face, fill=WHITE,
+            ImageDraw.Draw(img).text((P(LEFT + 44), h / 2), urdu.visual(clip(words, face, w - P(LEFT + RIGHT + 84))), font=face, fill=WHITE,
                                      anchor="lm")
             return {"img": img, "w": w, "h": h, "r": P(SMALL_R), "eyes": (P(LEFT + 18), h / 2, BLACK), "hits": hits,
                     "mark": (w - P(RIGHT + 18), h / 2)}
@@ -813,53 +1213,30 @@ class NotchWindow:
             return self._sheet(over, pressed)
 
         if name == "panel":
-            h = P(194 if words else 150)
-            img = Image.new("RGB", (w, h), BLACK)
-            d = ImageDraw.Draw(img)
-            icons = font("SegoeIcons.ttf", P(14))
-            for action, glyph, x in (("listen", MIC, LEFT + 8), ("sleep", MOON, LEFT + 46)):
+            song, at, long, _ = words
+            c = home.draw(P, self._home(), song, at, long, over, pressed, P(46), datetime.now())
+            d = ImageDraw.Draw(c["img"])
+            for action, glyph, x in (("listen", MIC, LEFT + 8), ("sleep", MOON, LEFT + 46), ("mirror", home.CAMERA, LEFT + 84)):
                 box = (P(x), P(8), P(x + 30), P(38))
-                rounded(img, box, P(15), PRESSED if pressed == action else HOVER if over == action else CHIP)
-                d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), glyph, font=icons, fill=WHITE, anchor="mm")
-                hits.append((box, action))
-            rounded(img, (P(8), P(46), w - P(8), P(142)), P(18), CARD)
-            if words:
-                title, playing, lyrics = words
-                right = w - P(16)
-                chip = "Hide lyrics" if lyrics else "Lyrics"
-                row = [(("say", "hide lyrics" if lyrics else "show lyrics"), chip, int(bold.getlength(chip)) + P(20)),
-                       (("say", "next song"), NEXT, P(30)), (("say", "pause"), PAUSE if playing else PLAY, P(30)),
-                       (("say", "previous song"), PREV, P(30))]
-                for action, glyph, wide in row:
-                    box = (right - wide, P(152), right, P(182))
-                    rounded(img, box, P(15), PRESSED if pressed == action else HOVER if over == action else CHIP)
-                    d.text(((box[0] + box[2]) / 2, P(167)), glyph, font=bold if glyph == chip else font("SegoeIcons.ttf", P(12)),
-                           fill=WHITE, anchor="mm")
-                    hits.append((box, action))
-                    right = box[0] - P(6)
-                d.text((P(24), P(167)), clip(title, body_face, right - P(32)), font=body_face, fill=WHITE, anchor="lm")
-            d.text((P(TEXT_X), P(70)), "Ready. Say \u201cBuddy\u201d.", font=font("seguisb.ttf", P(14)), fill=WHITE,
-                   anchor="lm")
-            x = P(TEXT_X)
-            for label, say in CHIPS:
-                action = ("say", say)
-                box = (x, P(92), x + int(bold.getlength(label)) + P(20), P(122))
-                rounded(img, box, P(15), PRESSED if pressed == action else HOVER if over == action else CHIP)
-                d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), label, font=bold, fill=WHITE, anchor="mm")
-                hits.append((box, action))
-                x = box[2] + P(6)
-            pill = (P(22), P(74), P(86), P(114))
-            rounded(img, pill, P(20), BLACK, RIM)
-            return {"img": img, "w": w, "h": h, "r": P(OPEN_R), "eyes": (P(54), P(94), BLACK), "hits": hits}
+                rounded(c["img"], box, P(15), PRESSED if pressed == action else HOVER if over == action else CHIP)
+                d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), glyph, font=font("SegoeIcons.ttf", P(14)), fill=WHITE, anchor="mm")
+                c["hits"].append((box, action))
+            return {**c, "eyes": (c["w"] / 2, P(23), BLACK)}
 
         # card and ask
         width = w - P(TEXT_X) - P(24)
         lines = wrap(words.replace("...", "\u2026"), body_face, width)
+        starts = set()                                         # lines that begin a sentence, when the answer is long
+        if len(lines) > 3 and name == "card":
+            whole, lines = words.replace("...", "\u2026"), []
+            for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z\d\u201c\"])|\n+", whole):
+                starts.add(len(lines))
+                lines += wrap(sentence, body_face, width)
         if len(lines) > MAX_LINES:
             lines = lines[:MAX_LINES]
             lines[-1] = clip(lines[-1] + " \u2026 more", body_face, width)
         line_h = P(20)
-        text_h = (P(20) if said else 0) + line_h * max(1, len(lines))
+        text_h = (P(20) if said else 0) + line_h * max(1, len(lines)) + P(7) * sum(0 < i < len(lines) for i in starts)
         block = max(P(40), text_h)
         h = P(8 + 14) + block + (P(42) if name == "ask" else 0) + P(14 + 8)
         img = Image.new("RGB", (w, h), BLACK)
@@ -869,7 +1246,8 @@ class NotchWindow:
         if said:
             d.text((P(TEXT_X), y), clip(said, small, width), font=small, fill=SECOND)
             y += P(20)
-        for line in lines:
+        for i, line in enumerate(lines):
+            y += P(7) if i and i in starts else 0
             d.text((P(TEXT_X), y), line, font=body_face, fill=WHITE)
             y += line_h
         rounded(img, (P(22), P(22), P(86), P(62)), P(20), BLACK, RIM)
@@ -887,14 +1265,35 @@ class NotchWindow:
     def _sheet(self, over, pressed) -> dict:
         """A list: a title, rows you can click, and buttons underneath."""
         P, sheet, w = self.px, self.sheet, self.px(OPEN_W)
+        if sheet.get("timer"):
+            return cards.timer(P, self.b.timer_now() or {"left": 0, "total": 1, "label": "", "paused": False}, sheet["do"], over, pressed)
+        if sheet.get("activity"):
+            return cards.tiles(P, sheet["activity"], self.battery, sheet.get("health"))
+        if sheet.get("money"):
+            return cards.money(P, sheet["money"], sheet["do"], over, pressed)
+        if sheet.get("prayers"):
+            return cards.prayers(P, sheet["prayers"])
+        if sheet.get("networks") is not None:
+            return cards.networks(P, sheet, over, pressed)
+        if sheet.get("home"):
+            song, at, long, _ = self._home_words()
+            c = home.draw(P, self._home(), song, at, long, over, pressed, P(8), datetime.now())
+            return {**c, "eyes": (c["w"] / 2, -P(12), BLACK), "mark_at": c["w"] / 2 + P(60)}
+        if sheet.get("mirror"):
+            return home.mirror_card(P, sheet)
+        if sheet.get("guide"):
+            return cards.guide(P, sheet, over, pressed)
+        if sheet.get("tiles"):
+            return self._tiles(over, pressed)
         face, bold = font("segoeui.ttf", P(13)), font("seguisb.ttf", P(12))
         if sheet.get("mono"):
             face = font("consola.ttf", P(11))
         lines = []                                             # (words, action, ticked, first line of its row)
+        points = not sheet.get("mono") and len(sheet["rows"]) > 1 and all(r[1] is None and r[2] is None for r in sheet["rows"])      # only to read
         for words, action, ticked in sheet["rows"]:
             room = w - P(44) - (P(26) if ticked is not None else 0)
             if action is None and not sheet.get("mono"):       # something to read: show all of it
-                lines += [(x, None, ticked, i == 0) for i, x in enumerate(wrap(words, face, room))]
+                lines += [(x, None, ticked, i == 0) for i, x in enumerate(wrap(words, face, room - (P(14) if points else 0)))]
             else:
                 lines.append((clip(words, face, room), action, ticked, True))
         reading = all(x[1] is None for x in lines)
@@ -905,7 +1304,8 @@ class NotchWindow:
         more = len(lines) - most if pages > 1 else 0
         lines = lines[page * most:(page + 1) * most]
         top = P(66)
-        h = top + row_h * max(1, len(lines)) + (P(20) if more > 0 else 0) + P(6 + 40 + 8)
+        gap = P(9) if points else 0                            # between two points
+        h = top + row_h * max(1, len(lines)) + gap * sum(x[3] for x in lines[1:]) + (P(20) if more > 0 else 0) + P(6 + 40 + 8)
         img = Image.new("RGB", (w, h), BLACK)
         d = ImageDraw.Draw(img)
         rounded(img, (P(8), P(8), w - P(8), h - P(8)), P(18), CARD)
@@ -913,7 +1313,8 @@ class NotchWindow:
         title_face = font("seguisb.ttf", P(14))
         d.text((P(94), P(36)), clip(sheet["title"], title_face, w - P(118)), font=title_face, fill=WHITE, anchor="lm")
         hits, y = [], top
-        for words, action, ticked, first in lines:
+        for n, (words, action, ticked, first) in enumerate(lines):
+            y += gap if first and n else 0
             if action is not None:
                 box = (P(14), y, w - P(14), y + row_h)
                 if over == action:
@@ -926,6 +1327,13 @@ class NotchWindow:
                 if ticked:
                     d.text((x + P(8), y + row_h / 2), TICK, font=font("SegoeIcons.ttf", P(10)), fill=WHITE, anchor="mm")
                 x += P(26)
+            if points:
+                head = first and words.endswith(":")
+                if first and not head:
+                    d.ellipse((x + P(1), y + row_h / 2 - P(2), x + P(5), y + row_h / 2 + P(2)), fill=SECOND)
+                d.text((x if head else x + P(14), y + row_h / 2), words, font=font("seguisb.ttf", P(13)) if head else face, fill=WHITE, anchor="lm")
+                y += row_h
+                continue
             d.text((x, y + row_h / 2), words, font=face, fill=SECOND if ticked or quiet and action is None else WHITE, anchor="lm")
             y += row_h
         if not lines:
@@ -940,6 +1348,100 @@ class NotchWindow:
             d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), label, font=bold, fill=WHITE, anchor="mm")
             hits.append((box, action))
             right = box[0] - P(6)
+        return {"img": img, "w": w, "h": h, "r": P(OPEN_R), "eyes": (P(48), P(36), BLACK), "hits": hits}
+
+    def _strip(self, words, stamp, battery, lit: bool) -> dict:
+        """At rest on the left or right edge: everything under each other."""
+        P, w = self.px, self.px(STAND)
+        bold, small, mid = font("seguisb.ttf", P(13)), font("segoeui.ttf", P(10)), w / 2
+        song = bool(words) and words[0] == "song"
+        y, rows = P(28), []                                    # the eyes' middle, then one thing after the other
+        if song:
+            rows.append(("song", y + P(20)))
+            y += P(8)
+        y += P(30)
+        rows.append(("time", y))
+        y += P(15)
+        rows.append(("half", y))
+        if words and not song:
+            rows += [("icon", y + P(24)), ("live", y + P(42))]
+            y += P(44)
+        ring = y + P(29)
+        h = ring + P(25)
+        img = Image.new("RGB", (w, h), BLACK)
+        d = ImageDraw.Draw(img)
+        clock, half = stamp.strftime("%I:%M").lstrip("0"), stamp.strftime("%p")
+        c = {"img": img, "w": w, "h": h, "r": P(OPEN_R), "eyes": (mid, P(28), BLACK), "hits": []}
+        for what, at in rows:
+            if what == "time":
+                d.text((mid, at), clock, font=bold, fill=WHITE, anchor="mm")
+            elif what == "half":
+                d.text((mid, at), half, font=small, fill=SECOND, anchor="mm")
+            elif what == "song":
+                c["played"] = (mid, at)
+            elif what == "live":
+                d.text((mid, at), clip(words[1], font("seguisb.ttf", P(11)), w - P(8)), font=font("seguisb.ttf", P(11)), fill=WHITE, anchor="mm")
+            elif words[0].startswith("ring:"):
+                img.paste(loaders.ring(P(15), float(words[0][5:]), P(2.4), cards.CYAN, cards.DARK, BLACK), (round(mid - P(15) / 2), at - P(15) // 2))
+            elif words[0].startswith("loader:"):
+                c["loader"] = (words[0][7:], mid, at, P(16))
+            else:
+                d.text((mid, at), words[0], font=font("SegoeIcons.ttf", P(13)), fill=CRITICAL if words[2] else SECOND, anchor="mm")
+        sign = status_ring(*battery, P(28), "#70737C" if lit else TRACK)
+        img.paste(sign, (round(mid - sign.width / 2), round(ring - sign.height / 2)))
+        c["ring"] = (0, ring - P(19), w, h)
+        c["hits"] = [(c["ring"], "wifi")]
+        return c
+
+    def _tiles(self, over, pressed) -> dict:
+        """Small pictures with a number on each, to choose from by voice or with a click."""
+        P, sheet = self.px, self.sheet
+        tiles, rows = sheet["tiles"], sheet["rows"]
+        pages = -(-len(tiles) // TILES)
+        page = sheet.get("page", 0) % pages
+        start = page * TILES
+        here = tiles[start:start + TILES]
+        across = 2 if len(here) in (1, 2, 4) else 3
+        tw, th, gap = P(TILE[0]), P(TILE[1]), P(10)
+        name_h, side, top = P(26), P(18), P(66)
+        w = 2 * side + across * tw + (across - 1) * gap
+        down = -(-len(here) // across)
+        h = top + down * (th + name_h) + P(46 + 8)
+        img = Image.new("RGB", (w, h), BLACK)
+        d = ImageDraw.Draw(img)
+        rounded(img, (P(8), P(8), w - P(8), h - P(8)), P(18), CARD)
+        rounded(img, (P(16), P(16), P(80), P(56)), P(20), BLACK, RIM)
+        title, face, bold = font("seguisb.ttf", P(14)), font("segoeui.ttf", P(12)), font("seguisb.ttf", P(12))
+        d.text((P(94), P(36)), clip(sheet["title"], title, w - P(118)), font=title, fill=WHITE, anchor="lm")
+        hits = []
+        for i, tile in enumerate(here):
+            action = rows[start + i][1]
+            row = min(across, len(here) - i // across * across)    # a last row that isn't full stands in the middle
+            left = (w - row * tw - (row - 1) * gap) // 2
+            x, y = left + i % across * (tw + gap), top + i // across * (th + name_h)
+            if over == action:
+                rounded(img, (x - P(3), y - P(3), x + tw + P(3), y + th + P(3)), P(13), BLUE if pressed == action else WHITE)
+            rounded(img, (x, y, x + tw, y + th), P(10), CHIP)
+            if tile["picture"] is not None:
+                img.paste(tile["picture"].resize((tw, th), Image.LANCZOS), (x, y), _round_mask(tw, th, P(10)))
+            else:                                              # no picture: its name, large
+                for n, line in enumerate(wrap(tile["name"], bold, tw - P(24))[:3]):
+                    d.text((x + P(12), y + P(40) + n * P(18)), urdu.visual(line), font=bold, fill=SECOND)
+            badge = str(start + i + 1)
+            bw = max(P(24), int(title.getlength(badge)) + P(14))
+            rounded(img, (x + P(6), y + P(6), x + P(6) + bw, y + P(30)), P(12), BLUE)
+            d.text((x + P(6) + bw / 2, y + P(18)), badge, font=title, fill=WHITE, anchor="mm")
+            words = ("Open now: " if tile.get("on") else "") + tile["name"]
+            d.text((x + P(2), y + th + name_h / 2 - P(1)), urdu.visual(clip(words, face, tw - P(4))), font=face, fill=WHITE, anchor="lm")
+            hits.append(((x, y, x + tw, y + th + name_h), action))
+        right = w - P(16)
+        for label, action in [("Close", "close")] + ([("More", "more")] if pages > 1 else []):
+            box = (right - int(bold.getlength(label)) - P(28), h - P(46), right, h - P(16))
+            rounded(img, box, P(15), PRESSED if pressed == action else HOVER if over == action else CHIP)
+            d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), label, font=bold, fill=WHITE, anchor="mm")
+            hits.append((box, action))
+            right = box[0] - P(6)
+        d.text((P(22), h - P(31)), "Say a number or click one", font=face, fill=SECOND, anchor="lm")
         return {"img": img, "w": w, "h": h, "r": P(OPEN_R), "eyes": (P(48), P(36), BLACK), "hits": hits}
 
     def _script(self, text: str) -> dict:
@@ -985,8 +1487,13 @@ class NotchWindow:
             return "open", 2 if blinking else round(9 + 3 * abs(math.sin(t * 9))), 0, 0
         return "open", 2 if blinking else 12, 0, 0
 
+    def _busy_with(self) -> str:
+        """Which loader: what he says he is doing, or what he waits for."""
+        said, body = split_bubble(self.bubble or "")
+        return self.waits or loaders.which("" if said and not body else body, self.b.state)
+
     def _marks(self, img: Image.Image, at: tuple, now: float) -> int:
-        """Sound bars that follow the real voice, flat in silence; three dots while working. Returns the frame number."""
+        """Sound bars that follow the real voice, flat in silence; a loader that fits the work while working. Returns the frame number."""
         x, y = at
         d, P = ImageDraw.Draw(img), self.px
         frame = int((now - self.t0) * 20)
@@ -996,10 +1503,8 @@ class NotchWindow:
                 left = x - P(11) + P(6) * i
                 d.rounded_rectangle((left, y - tall / 2, left + P(3), y + tall / 2), P(1.5), fill=self.eye_colour)
         elif self.mood == "think":
-            for i in range(3):
-                bright = (frame // 5) % 3 == i
-                cx, r = x - P(8) + P(8) * i, P(2.5)
-                d.ellipse((cx - r, y - r, cx + r, y + r), fill=WHITE if bright else "#5E6067")
+            sign = loaders.draw(self._busy_with(), P(20), 12 if self.reduced else frame)
+            img.paste(sign, (round(x - sign.width / 2), round(y - sign.height / 2)))
         else:
             return 0
         return frame
@@ -1007,7 +1512,7 @@ class NotchWindow:
     # ----------------------------------------------------------- one frame
     def tick(self) -> None:
         now = time.time()
-        dt, self.last = min(1 / 30, now - self.last), now
+        dt, self.last = max(0.0, min(1 / 30, now - self.last)), now          # never below zero: Windows may set its clock back
         self._read(now)
         self.board.tick(now)
         if self.sheet:
@@ -1033,10 +1538,18 @@ class NotchWindow:
             if screens and screen.index_at(screens, self.anchor[0], self.anchor[1] + 1) is None:
                 self.stand_at(next((m for m in screens if m["primary"]), screens[0])["work"])
             self.layer.raise_top()
+            self._twins(screens)
+        if self.both and self.places and not self.grab and not self.goo.on:
+            self._where_the_mouse_is()
+        if now > self.task_at:
+            self.task_at = now + 0.1
+            self.lift.to = self._taskbar() if self.place[1] > 0 else 0
+        self.lift.step(dt)
 
         self.side.tick(now, dt)
         self.left.tick(now, dt)
         self.app.tick(now, dt)
+        self.phone.tick(now)
         near = self._make_way(now, dt)
         working = near or self.b.state in ("think", "agent")   # his own clicks must not land on the notch
         if working != self.through:
@@ -1044,27 +1557,49 @@ class NotchWindow:
             self.layer.let_clicks_through(working)
 
         resting = not self.bubble and not self.sheet and not self.prompter and not self.grab and self.mood not in ("listen", "think") and self.b.state in ("idle", "sleep")
+        peeking = self.peek is not None and now < self.peek_until
+        if peeking and self.hover and not self.grab:           # you are at it: it waits for you
+            self.peek_until = max(self.peek_until, now + 1.5)
+        elif resting:
+            self._rested_on(now)
         if not resting:
             self.panel = False
+        elif peeking and not self.panel:
+            pass
         elif self.hover and now - self.hover_t > 0.3 and (self.panel or not self.on_ring):
             self.panel = True
         elif not self.hover and now - self.hover_t > 0.3:
             self.panel = False
+        if self.away_since and now - self.away_since > self.stay_away and resting and not self.hover and not self.goo.on:
+            self.away_since = None
+            self.log("An hour away from the top: back home")
+            self.travel(goo.HOME)
 
         self._move_pointer()
         name, said, words = self._view()
-        if self.full_screen and name in ("rest", "level") and not self.board.shown:                # stay out of the way of full-screen apps
+        if name == "sheet" and self.sheet.get("mirror"):
+            if self.mirror is None:
+                self.mirror = home.Mirror(self.camera, lambda i=self.sheet_id: self.sheet is not None and self.sheet_id == i, self.log, self.s)
+        else:
+            self.mirror = None
+        if self.full_screen and name in ("rest", "level", "link", "peek") and not self.board.shown:                # stay out of the way of full-screen apps
             self.layer.hide()
+            self.flight.hide()
+            self.glow.hide()
+            for twin in self.twins:
+                twin.hide()
+            self.ambient.step(dt)
             self.painted = None
             return
 
         stamp = datetime.now().replace(second=0, microsecond=0)
         battery = (self.battery, self.b.desk.state.get("net") if hasattr(self.b, "desk") else None)
-        key = (name, said, words, self.over, self.pressed, stamp, battery)
+        key = (name, said, words, self.over, self.pressed, stamp, battery, self.upright and name == "rest")
         if key != self.content_key:
             self.content_key, self.content = key, self._build(key)
-        if (name, said, words) != self.words_key:
-            self.words_key, self.fade_t = (name, said, words), now
+        fresh = (name, said, self._kind(name, words), key[7])
+        if fresh != self.words_key:
+            self.words_key, self.fade_t = fresh, now
         c = self.content
 
         self.wsp.to, self.hsp.to = c["w"], c["h"]
@@ -1084,22 +1619,44 @@ class NotchWindow:
         heard = heard if isinstance(heard, tuple) else (0.0,) * 4
         # up at once, down a little slower, so it looks like a voice and not like flicker
         self.bars = [b + (h - b) * (1 - math.exp(-dt / (0.025 if h > b else 0.09))) for b, h in zip(self.bars, heard)]
-        marks = int((now - self.t0) * 20) if "mark" in c and self.mood == "think" else 0
+        marks = int((now - self.t0) * 20) if "mark" in c and self.mood == "think" or "loader" in c and not self.reduced else 0
         level = tuple(round(b, 2) for b in self.bars) if voice else 0
 
+        played = self._played() if "played" in c else None
+        played = None if played is None else round(played * self.px(PLAYED))
         scroll = round(self.prompter["at"]) if self.prompter else 0
         hole = (round(self.hole_at[0], 1), round(self.hole_at[1], 1), round(self.hole.x, 1),
                 *(round(x.x, 1) for x in self.stretch)) if self.hole.x > 1 else None
-        signature = (hole, self.wear, self.glass, self.floating, scroll, key, w, h, dx, fade, kind, tall, sideways, up, marks, level, self.anchor)
+        colours = self.ambient.step(dt)                        # 0: no video, plain black
+        alive = self.mirror.n if "mirror" in c and self.mirror else round(now * 20) if "beat" in c and not self.reduced else 0
+        signature = (alive, colours, played, hole, self.wear, self.glass, self.place, self.lift.x, self.goo.on and now, scroll, key, w, h, dx, fade, kind, tall, sideways, up, marks, level, self.anchor, tuple(self.places))
         if signature == self.painted and self.layer.shown:
             return
         self.painted = signature
 
         inner = c["img"].copy()
         ex, ey, back = c["eyes"]
-        draw_eyes(inner, ex, ey + self.px(up), self.s, kind, tall, sideways, self.eye_colour, back, self.wear)
+        draw_eyes(inner, ex, ey + self.px(up) + (self.px(3) if "played" in c and played is None else 0), self.s, kind, tall, sideways, self.eye_colour, back, self.wear)
+        if played is not None:
+            mid, y, long, t = *c["played"], self.px(PLAYED), self.px(2)
+            line, d = (round(mid - long / 2), round(y)), ImageDraw.Draw(inner)
+            d.rounded_rectangle((line[0], line[1], line[0] + long, line[1] + t - 1), t / 2, fill=TRACK)
+            if played >= t:
+                d.rounded_rectangle((line[0], line[1], line[0] + played, line[1] + t - 1), t / 2, fill=WHITE)
         if "mark" in c:
             self._marks(inner, c["mark"], now)
+        if "beat" in c:
+            home.beat(self.px, inner, c["beat"], 0.3 if self.reduced else now % 1000)
+        if "mirror" in c and self.mirror and fade >= 1:
+            seen = self.mirror.picture
+            if seen is not None:
+                home.put(inner, seen, tuple(v + (self.px(STRIP) if i % 2 else 0) for i, v in enumerate(c["mirror"])), self.px(18))
+            elif self.mirror.trouble:
+                home.say_over(self.px, inner, c["mirror"], self.px(STRIP), self.mirror.trouble)
+        if "loader" in c:
+            kind, x, y, size = c["loader"]
+            sign = loaders.draw(kind, size, marks or 12)
+            inner.paste(sign, (round(x - sign.width / 2), round(y - sign.height / 2)))
         if fade < 1:
             inner = Image.blend(Image.new("RGB", inner.size, BLACK), inner, fade)
         if name == "prompter" and self.prompter:
@@ -1107,27 +1664,124 @@ class NotchWindow:
             if tall > 0:
                 part = self.prompter["img"].crop((0, at, self.prompter["img"].width, at + tall))
                 inner.paste(part, ((inner.width - part.width) // 2, top))
-        ear = 0 if self.floating else self.px(EAR)
-        frame = Image.new("RGB", (w + 2 * ear, h), BLACK)
-        left = ear + (w - inner.width) // 2
-        frame.paste(inner, (left, 0))
-        mask = _round_mask(w, h, min(c["r"], h // 2)) if self.floating else shape_mask(w, h, ear, c["r"])
-        frame.putalpha(mask.point(lambda v: v * 82 // 100) if self.glass else mask)
-        x, y = self.anchor[0] - frame.width // 2 + dx, self.anchor[1]
-        if self.floating and not self.grab:                    # stay whole near the screen's edges
+        ear, r = 0 if self.floating else self.px(EAR), min(c["r"], h // 2, w // 2)
+        in_x, in_y = self._inset(w, h, inner.size)
+        bx, by = self._at(w, h)
+        if self.goo.on:
+            frame, x, y, left, top = self._liquid(now, dt, inner, (w, h), (bx, by), (in_x, in_y), r)
+        else:
+            self.box = bx, by, bx + w, by + h
+            pad = goo.pads(self.place, ear)
+            frame = Image.new("RGB", (w + pad[0] + pad[2], h + pad[1] + pad[3]), BLACK)
+            left, top = pad[0] + in_x, pad[1] + in_y
+            frame.paste(inner, (left, top))
+            mask = _round_mask(w, h, r) if self.floating else shape_mask(w, h, ear, c["r"]) if self.place == goo.HOME else goo.mask(w, h, ear, r, self.place)
+            frame.putalpha(mask.point(lambda v: v * 82 // 100) if self.glass else mask)
+            x, y = bx - pad[0] + dx, by - pad[1]
+            if hole:
+                whole = frame.copy() if "ring" in c else None
+                frame = make_way(frame, ear, w, h, r, self.place, (hole[0] - x, hole[1] - y, *hole[2:]), self.s)
+                if whole:                                      # the corner with the buttons stays, as a little pill of its own
+                    ring = c["ring"]
+                    x0, y0, x1, y1 = max(0, left + ring[0]), max(0, top + ring[1]), min(whole.width, left + ring[2]), min(whole.height, top + ring[3])
+                    if self.place[0] <= 0 and not key[7]:
+                        x1 = whole.width                       # with the hollow curve beside it
+                    if y1 > y0 and x1 > x0:                    # (while he grows it may not be there yet)
+                        shape = _round_mask(x1 - x0, y1 - y0, self.px(14)) if key[7] else _pill_left(x1 - x0, y1 - y0, min((y1 - y0) // 2, self.px(14)))
+                        corner = whole.crop((x0, y0, x1, y1))
+                        corner.putalpha(ImageChops.multiply(corner.getchannel("A"), shape))
+                        frame.alpha_composite(corner, (x0, y0))
+        self.hits = [((x0 + left, y0 + top, x1 + left, y1 + top), a) for (x0, y0, x1, y1), a in c["hits"]]
+        if colours:
             area = self._work()
-            x = max(area[0], min(area[2] - frame.width, x))
-            y = max(area[1], min(area[3] - h, y))
-        if hole:
-            whole = frame.copy() if "ring" in c else None
-            frame = make_way(frame, ear, w, h, min(c["r"], h / 2), self.floating, (hole[0] - x, hole[1] - y, *hole[2:]), self.s)
-            if whole:                                          # the corner with the buttons stays, as a little pill of its own
-                x0, y1 = max(0, left + c["ring"][0]), min(h, c["ring"][3])
-                corner = whole.crop((x0, 0, whole.width, y1))
-                corner.putalpha(ImageChops.multiply(corner.getchannel("A"), _pill_left(corner.width, y1, min(y1 // 2, self.px(14)))))
-                frame.alpha_composite(corner, (x0, 0))
-        self.hits = [((x0 + left, y0, x1 + left, y1), a) for (x0, y0, x1, y1), a in c["hits"]]
-        self.layer.paint(frame, x, y)
+            held = (x <= area[0], y <= area[1], x + frame.width >= area[2], y + frame.height >= area[3]) if self.goo.mode != "leap" else (False,) * 4
+            frame = self.ambient.border(frame, self.px(EDGE), held)
+        if self.goo.mode == "leap":
+            self._paint_air(frame, x, y, now, dt)
+        else:
+            self.layer.paint(frame, x, y)
+            self.flight.hide()
+        for twin, at in zip(self.twins, self.places):
+            twin.paint(frame, x - self.anchor[0] + at[0], at[1])
+        shine = max(0.0, 1 - self.hole.x / max(1, self.reach)) if colours and self.goo.mode != "leap" else 0
+        if shine > 0.02:
+            reach = self.px(26)
+            area = self._work()
+            above = reach if y > area[1] else 0
+            light = self.ambient.glow(frame, self.px(EDGE), reach, above, shine, held)
+            x0, y0 = x - reach, y - above                      # not onto the screen next door
+            cut = max(0, area[0] - x0), 0, light.width - max(0, x0 + light.width - area[2]), light.height - max(0, y0 + light.height - area[3])
+            if cut != (0, 0, light.width, light.height) and self.place != goo.HOME:
+                light, x0 = light.crop(cut), x0 + cut[0]
+            self.glow.paint(light, x0, y0)
+            SetWindowPos(self.glow.hwnd, self.layer.hwnd, 0, 0, 0, 0, 0x0013)      # always right behind the notch
+        else:
+            self.glow.hide()
+
+    def _liquid(self, now: float, dt: float, inner: Image.Image, size: tuple, at: tuple, inset: tuple, r: float) -> tuple:
+        """He moves, reaches, holds on or snaps off: (picture, its x and y, where the view lies in it)."""
+        g, (w, h) = self.goo, size
+        if self.grab and self.grab[3]:
+            self._follow_hand(dt)
+        if g.mode == "sink" and g.sunk >= 1 and g.then:        # gone into the edge: out of the other one
+            place, mid = g.then
+            g.rest()
+            self._settle(place, mid)
+            at = self._at(w, h)
+            g.mode = "fly"
+            g.x, g.y = at[0] + w / 2 + (place[0] * w * 1.05 if not place[1] else 0), at[1] + h / 2 + place[1] * h * 1.05
+        if g.mode == "crouch" and g.sunk >= 1:                 # now: across to the other screen
+            self._take_off(*g.then)
+            at = self._at(w, h)
+        area = self._area()
+        box = g.step(dt, now, size, (at[0] + w / 2, at[1] + h / 2), self.place, area)
+        self.box = tuple(round(v) for v in box)
+        i = screen.index_at(self.seen_screens(), round(max(area[0], min(area[2] - 1, g.x))), round(max(area[1], min(area[3] - 1, g.y))))
+        full = self.seen_screens()[i or 0]["full"]
+        if g.mode == "leap":                                   # on no screen or on two
+            full = -99999, -99999, 99999, 99999
+        mask, light, x, y = g.paint(box, r, self.px(EAR), self.place, area, full, now)
+        frame = Image.new("RGB", mask.size, BLACK)
+        if g.coil > 0.03 and box[2] - box[0] < w:              # pressed together, what is on him too
+            inner = inner.resize((max(1, round(inner.width * (box[2] - box[0]) / w)), inner.height), Image.BILINEAR)
+            inset = round((w - inner.width) / 2), inset[1]
+        left, top = round(g.x - w / 2) - x + inset[0], round(g.y - h / 2) - y + inset[1]
+        frame.paste(inner, (left, top))
+        wet = (1 - g.still) * 0.45 + min(0.2, abs(g.splash) * 0.3)
+        if wet > 0.02:
+            frame.paste("#8C93A3", (0, 0), light.point(lambda v: int(v * wet)))
+        frame.putalpha(mask.point(lambda v: v * 82 // 100) if self.glass else mask)
+        return frame, x, y, left, top
+
+    def seen_screens(self) -> list[dict]:
+        if time.time() > getattr(self, "screens_at", 0):
+            self.known_screens, self.screens_at = screen.monitors(), time.time() + 1
+        return self.known_screens
+
+    def _twins(self, screens: list[dict]) -> None:
+        """Where the others stand: the top centre of every screen but his own."""
+        self.screens = screens
+        mine = screen.index_at(screens, self.anchor[0], self.anchor[1] + 1)
+        self.places = [((m["work"][0] + m["work"][2]) // 2, m["work"][1]) for i, m in enumerate(screens) if i != mine] if self.both and not self.away and not self.goo.on else []
+        while len(self.twins) < len(self.places):
+            self.twins.append(Layer("BuddyTwin", through=True))
+        for n, twin in enumerate(self.twins):
+            if n < len(self.places):
+                twin.raise_top()
+            else:
+                twin.hide()
+
+    def _where_the_mouse_is(self) -> None:
+        """On both screens the notch you can click is the one on the mouse's screen. They look the same, so nothing seems to move."""
+        at = wt.POINT()
+        GetCursorPos(ctypes.byref(at))
+        for m in self.screens:
+            x0, y0, x1, y1 = m["full"]
+            here = (m["work"][0] + m["work"][2]) // 2, m["work"][1]
+            if x0 <= at.x < x1 and y0 <= at.y < y1 and here in self.places:
+                self.stand_at(m["work"])
+                self._twins(self.screens)
+                break
 
     def _read(self, now: float) -> None:
         while not self.b.ui_q.empty():
@@ -1143,10 +1797,16 @@ class NotchWindow:
             if "sheet" in kw:
                 self.sheet, self.sheet_id = kw["sheet"], self.sheet_id + 1
                 self.sheet_until = now + ((kw["sheet"] or {}).get("stay", 20))
+            if kw.get("phone"):
+                self.phone.show(*kw["phone"])
             if kw.get("hud"):
                 self.left.show(*kw["hud"])
             if kw.get("level") and not (self.left.on and kw["level"][0] in ("Volume", "Muted", "Brightness")):       # those are on the left
                 self.level, self.level_until = kw["level"], now + (1.6 if kw["level"][1] is not None else 3.0)
+            if kw.get("link"):
+                self.link, self.link_until = kw["link"], now + 2.6
+            if kw.get("peek"):
+                self.peek, self.peek_id, self.peek_until = kw["peek"], self.peek_id + 1, now + home.STAYS[kw["peek"]["kind"]]
             if "prompter" in kw:
                 self.prompter = self._script(kw["prompter"]) if kw["prompter"] else None
             if "prompter_speed" in kw and self.prompter:
@@ -1156,18 +1816,25 @@ class NotchWindow:
             if "board" in kw:
                 self.board.open(kw["board"])
             if "dock" in kw:
-                self.stand_at(self._work())
+                self.travel(goo.HOME)
+            if kw.get("stick"):
+                self.travel(tuple(kw["stick"]))
             if "look" in kw:
                 look = kw["look"]
                 self.eye_colour = EYES.get(look.get("eyes") or "", self.eye_colour)
                 self.wear, self.glass = look.get("wear"), bool(look.get("glass"))
                 self.dodge = look.get("dodge", self.dodge)
-                for layer in (self.layer, self.pointer):
+                for layer in (self.layer, self.flight, self.pointer, self.glow, *self.twins):
                     layer.hide_from_recordings(bool(look.get("hidden")))
             if "goto" in kw:
-                self.stand_at(kw["goto"])
+                self.leap_to(kw["goto"])
+            if "both" in kw:
+                self.both, self.painted = bool(kw["both"]), None
+                self._twins(screen.monitors())
             if "mood" in kw:
-                self.mood, self.mood_t = kw["mood"], now
+                self.mood, self.mood_t, self.waits = kw["mood"], now, None
+            if "waits" in kw:
+                self.waits = kw["waits"]
             if "talking" in kw:
                 self.talking = kw["talking"]
             if "bubble" in kw:
@@ -1182,14 +1849,20 @@ class NotchWindow:
         at = wt.POINT()
         GetCursorPos(ctypes.byref(at))
         name = self._view()[0]
-        half = self.wsp.x / 2
-        dx, dy = max(abs(at.x - self.anchor[0]) - half, 0), max(self.anchor[1] - at.y, at.y - self.anchor[1] - self.hsp.x, 0)
+        bx0, by0, bx1, by1 = self.box
+        dx, dy = max(bx0 - at.x, at.x - bx1, 0), max(by0 - at.y, at.y - by1, 0)
         ring = self.content["ring"] if self.content and "ring" in self.content else (0, 0, 0, 0)      # the Wi-Fi button stays
-        x, y = at.x - self.anchor[0] + self.content["w"] / 2 if self.content else 0, at.y - self.anchor[1]
+        in_x, in_y = self._inset(bx1 - bx0, by1 - by0, self.content["img"].size) if self.content else (0, 0)
+        x, y = at.x - bx0 - in_x, at.y - by0 - in_y
         self.on_ring = ring[0] <= x < ring[2] and ring[1] <= y < ring[3]
-        near = (self.dodge and not self.on_ring and name in ("rest", "line", "level", "card") and not self.grab and not self.panel
-                and math.hypot(dx, dy) < self.reach and not GetAsyncKeyState(0xA2) & 0x8000)          # Left Ctrl: stay whole
         middle = (at.x + 0.2 * self.arrow_h, at.y + 0.3 * self.arrow_h)     # of the arrow, with its tip still inside the circle
+        # a button is never eaten: the opening gets smaller towards it, and on it the notch is whole and takes the click
+        to_button = lambda px, py: min((math.hypot(max(x0 - px, 0, px - x1), max(y0 - py, 0, py - y1)) for (x0, y0, x1, y1), a in self.content["hits"] if a != "wifi"),
+                                       default=9999) if self.content else 9999
+        room = to_button(x + middle[0] - at.x, y + middle[1] - at.y) - self.px(4)
+        on_button = min(to_button(x, y), room) < self.px(5)
+        near = (self.dodge and not self.on_ring and not on_button and name in ("rest", "line", "level", "link", "peek", "card", "ask", "sheet") and not self.grab and not self.panel and not self.goo.on
+                and math.hypot(dx, dy) < self.reach and not GetAsyncKeyState(0xA2) & 0x8000)          # Left Ctrl: stay whole
         if near:
             if self.hole.x < 1:                                # it opens where the mouse is, not where it was
                 self.hole_at = middle
@@ -1198,12 +1871,11 @@ class NotchWindow:
         if near or self.hole.x > 0:
             give = 1 - math.exp(-dt / 0.03) if not self.reduced else 1
             self.hole_at = tuple(a + (b - a) * give for a, b in zip(self.hole_at, middle))
-        self.hole.to = self.reach if near else 0
+        self.hole.to = min(self.reach, room) if near else 0
         # a narrow piece left over at one side goes too
-        for spring, left_over in zip(self.stretch, (self.hole_at[0] - self.reach - (self.anchor[0] - half),
-                                                    self.anchor[0] + half - self.hole_at[0] - self.reach)):
+        for spring, left_over in zip(self.stretch, (self.hole_at[0] - self.reach - bx0, bx1 - self.hole_at[0] - self.reach)):
             small = self.px(18 if spring.to else 12)           # two limits, so it can't flicker between them
-            spring.to = max(0, left_over) + self.px(EAR + 10) if near and left_over < small and self.reach > self.hsp.x / 2 else 0
+            spring.to = max(0, left_over) + self.px(EAR + 10) if near and left_over < small and self.reach > min(self.wsp.x, self.hsp.x) / 2 else 0
         for spring in (self.hole, *self.stretch):
             if self.reduced:
                 spring.x = spring.to

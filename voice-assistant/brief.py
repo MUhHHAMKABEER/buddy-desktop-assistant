@@ -42,6 +42,11 @@ def _when(value: str) -> datetime | None:
 
 def events_on(ics: str, day: date) -> list[tuple[datetime, str, bool]]:
     """[(start, title, all_day)] for one day, including simple daily and weekly repeats."""
+    return [(e["at"], e["what"], e["all_day"]) for e in planned(ics, day)]
+
+
+def planned(ics: str, day: date) -> list[dict]:
+    """The same with its end and everything a link to a call can be in: {"at", "end", "what", "all_day", "more"}"""
     found = []
     ics = re.sub(r"\r?\n[ \t]", "", ics)                       # long lines are folded
     for block in ics.split("BEGIN:VEVENT")[1:]:
@@ -69,8 +74,11 @@ def events_on(ics: str, day: date) -> list[tuple[datetime, str, bool]]:
                 hit = DAYS[day.weekday()] in days and weeks % every == 0 and \
                     ("COUNT" not in rule or weeks // every * len(days) < int(rule["COUNT"]))
         if hit and not any(_when(x) and _when(x).date() == day for v in fields.get("EXDATE", []) for x in v.split(",")):
-            found.append((datetime.combine(day, start.time()), title, all_day))
-    return sorted(found)
+            end, at = _when(fields.get("DTEND", [""])[0]), datetime.combine(day, start.time())
+            more = " ".join(v for k in ("X-GOOGLE-CONFERENCE", "LOCATION", "URL", "DESCRIPTION") for v in fields.get(k, []))
+            found.append({"at": at, "end": at + (end - start) if end and end > start else None, "what": title, "all_day": all_day,
+                          "more": more.replace("\\n", " ").replace("\\,", ",").replace("\\;", ";")})
+    return sorted(found, key=lambda e: (e["at"], e["what"]))
 
 
 _cache: tuple[float, str] = (0.0, "")
@@ -78,6 +86,12 @@ _cache: tuple[float, str] = (0.0, "")
 
 def calendar_today() -> list[tuple[datetime, str, bool]] | None:
     """None when no calendar is set up or it can't be reached."""
+    found = agenda(date.today())
+    return None if found is None else [(e["at"], e["what"], e["all_day"]) for e in found]
+
+
+def agenda(day: date) -> list[dict] | None:
+    """Your calendar on that day, as planned() gives it."""
     global _cache
     url = secret("CALENDAR_ICS_URL")
     if not url.startswith("https://"):
@@ -88,7 +102,7 @@ def calendar_today() -> list[tuple[datetime, str, bool]] | None:
                 _cache = (time.time(), r.read(5_000_000).decode("utf-8", "replace"))
         except OSError:
             return None
-    return events_on(_cache[1], date.today())
+    return planned(_cache[1], day)
 
 
 def unread_mail() -> tuple[int, list[str]] | None:
@@ -121,7 +135,7 @@ def clock(t: datetime) -> str:
     return t.strftime("%I:%M %p").lstrip("0")
 
 
-def compose(battery: tuple[int, bool] | None, timers: list, now: datetime | None = None) -> str:
+def compose(battery: tuple[int, bool] | None, timers: list, now: datetime | None = None, more: str = "") -> str:
     now = now or datetime.now()
     hello = "Good morning" if now.hour < 12 else "Good afternoon" if now.hour < 17 else "Good evening"
     parts = [f"{hello}. It's {now:%A}, {now.day} {now:%B}."]
@@ -129,6 +143,8 @@ def compose(battery: tuple[int, bool] | None, timers: list, now: datetime | None
         parts.append(f"Battery is at {battery[0]} percent{', charging' if battery[1] else ''}.")
     if timers:
         parts.append(f"You have {len(timers)} reminder{'s' if len(timers) != 1 else ''} set.")
+    if more:
+        parts.append(more)
     events = calendar_today()
     if events is not None:
         coming = [e for e in events if e[2] or e[0] >= now]

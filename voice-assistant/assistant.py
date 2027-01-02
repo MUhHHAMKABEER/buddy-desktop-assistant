@@ -52,6 +52,8 @@ def log(msg: str, private: str | None = None) -> None:
     """Print to the console. The log file never gets dictated text (`private`)."""
     stamp = datetime.now().strftime("%H:%M:%S")
     print(f"[{stamp}] {msg}{(' ' + private) if private else ''}", flush=True)
+    if Path(sys.argv[0]).name.startswith("test_") or os.environ.get("BUDDY_TEST"):      # tests stay out of his own log
+        return
     try:
         with LOG.open("a", encoding="utf-8") as f:
             f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {msg}\n")
@@ -223,7 +225,7 @@ class Assistant:
         segments, _ = self.models[self.model_for[mode]].transcribe(
             audio, language="en", beam_size=int(self.cfg.get("beam_size", 1)), vad_filter=True,
             condition_on_previous_text=False, without_timestamps=True,
-            initial_prompt=getattr(self, "prompt", None) if mode == "command" else None)
+            initial_prompt=getattr(self, "net_hint", "") + getattr(self, "prompt", "") if mode == "command" else None)
         segments = list(segments)
         self.confidence = min((s.avg_logprob for s in segments), default=0.0)
         text = " ".join(s.text.strip() for s in segments).strip()

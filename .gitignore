@@ -10,5 +10,12 @@ mine.json
 apps.json
 phone.txt
 voice-samples/
-remote/
 *.db
+contacts.json
+jobs.json
+leftoff.json
+voice.json
+missed.json
+missed.md
+lowered.json
+*.vcf

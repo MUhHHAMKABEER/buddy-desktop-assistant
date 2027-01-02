@@ -100,10 +100,21 @@ def repos() -> list[str]:
     try:
         req = urllib.request.Request(f"https://api.github.com/users/{urllib.parse.quote(user('github'))}/repos?per_page=100", headers={"User-Agent": "desktop-assistant"})
         with urllib.request.urlopen(req, timeout=6) as r:
-            _repos = (time.time(), [x["name"] for x in json.load(r)])
+            found = json.load(r)
+            _repos = (time.time(), [x["name"] for x in found])
+            _about[:] = [{"name": x["name"], "about": str(x.get("description") or "")[:200], "language": x.get("language") or ""} for x in found]
     except (OSError, ValueError, KeyError, TypeError):
         pass
     return _repos[1]
+
+
+_about: list[dict] = []
+
+
+def repo_list() -> list[dict]:
+    """Your public repositories with what each is about."""
+    repos()
+    return list(_about)
 
 
 def asked(t: str) -> tuple[str, str] | None:

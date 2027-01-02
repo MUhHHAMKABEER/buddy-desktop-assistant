@@ -18,6 +18,31 @@ def _info(handle) -> dict:
     return {"full": box(mi.rcMonitor), "work": box(mi.rcWork), "primary": bool(mi.dwFlags & 1)}
 
 
+class glass:
+    """Inside this, Windows answers in the screens' real pixels. Everywhere else it pretends that every screen has the main one's scale."""
+
+    def __enter__(self) -> None:
+        f = ctypes.windll.user32.SetThreadDpiAwarenessContext
+        f.restype, f.argtypes = ctypes.c_void_p, [ctypes.c_void_p]
+        self.before = f(ctypes.c_void_p(-4))
+
+    def __exit__(self, *_) -> None:
+        if self.before:
+            ctypes.windll.user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(self.before))
+
+
+def real(work: tuple) -> tuple[tuple, float]:
+    """(where the screen with this middle really begins, real pixels for one of ours)"""
+    x, y = (work[0] + work[2]) // 2, (work[1] + work[3]) // 2
+    f = ctypes.windll.user32.MonitorFromPoint
+    f.restype, f.argtypes = wt.HMONITOR, [wt.POINT, wt.DWORD]
+    handle = f(wt.POINT(x, y), 2)
+    ours = _info(handle)["full"]
+    with glass():
+        there = _info(handle)["full"]
+    return there[:2], (there[2] - there[0]) / max(1, ours[2] - ours[0])
+
+
 def monitors() -> list[dict]:
     """All attached screens, left to right."""
     found = []

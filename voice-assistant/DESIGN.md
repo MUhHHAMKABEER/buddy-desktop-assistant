@@ -1,5 +1,7 @@
 # Buddy's notch: design rules
 
+Fonts, colours and sizes at a glance: `STYLE.md`.
+
 Buddy is a black notch at the top centre of the screen. No character, no body: two eyes and text.
 Reference: Nixi (heynixi.app, seen 2027-01-01) and Apple's Dynamic Island (one shape that grows and shrinks).
 
@@ -17,12 +19,16 @@ Reference: Nixi (heynixi.app, seen 2027-01-01) and Apple's Dynamic Island (one s
 | Use | Value |
 | --- | --- |
 | Notch | `#000000` |
-| Inner card | `#141519` |
-| Button / chip, hover, pressed | `#26272B`, `#34363C`, `#1F2023` |
-| Main text, eyes | `#FFFFFF` |
-| Second text | `#A9ABB2` |
+| Inner card (charcoal) | `#1D1D1D` with grain |
+| Button / chip, hover, pressed | `#2C2C2C`, `#353535`, `#242424`, with grain |
+| Main text | `#FFFFFF` |
+| Eyes | `#166950`, the green of the user's desktop picture (3.2:1 on black, the darkest that stays clear), with grain |
+| Second text | `#B2B2B2` |
 | "Yes" button | `#2563EB` with white text |
-| Battery: fine, low, very low | `#5BD97A`, `#F2B84B`, `#F26B5E` |
+| Battery: charging, low, very low | the green of the eyes with grain, `#F2B84B`, `#F26B5E` |
+
+Grain: fine fibres lying sideways, made in code (`notch.grain`), as strong as in the user's desktop picture: 2.8 of 255 on charcoal, 5.7 on green.
+Never on the black notch itself, on words or on white. No bluish greys.
 
 `eyes` in config.json: white, blue, green, yellow, orange, pink or purple.
 
@@ -31,16 +37,18 @@ Reference: Nixi (heynixi.app, seen 2027-01-01) and Apple's Dynamic Island (one s
 - Icons come from Segoe Fluent Icons (microphone, moon, lightning bolt). No emoji.
 - Status ring (reference: the user's picture), 28 tall. Battery: two arcs filled clockwise from the lower left, its number in
   the gap at the top. Middle: Wi-Fi (or cable, or no connection). Below: four dots for signal strength. White on black, unlit
-  parts `#3A3C42`. Only the ring changes colour: green while charging, `#F26B5E` at 20% or less.
+  parts `#3A3A3A`. Only the ring changes colour: green while charging, `#F26B5E` at 20% or less.
 
 ## Views
 | View | When | Size | Contents |
 | --- | --- | --- | --- |
 | Rest | asleep or idle | as wide as needed x 36, both sides equal | left: time (and what is running). Middle: eyes. Right: status ring. No date, volume, microphone or notifications |
+| Link | 2.6 s, when something connects by Bluetooth | as at rest | left: what it is (earbuds are drawn, the rest are Fluent signs), eyes, right: its battery as a ring of 25 with the number, green with grain, red at 20% or less; a tick while the battery is unknown. No time, no status ring |
 | Line | listening, thinking, a one-line answer | 460 x 36 | corners; eyes, words, sound bars (listening, speaking) or dots (working) |
 | Card | a longer answer | 460 x as needed (10 lines at most) | eyes pill, what you said, answer |
 | Ask | a yes/no question | 460 x as needed | card plus "Not now" and "Yes" |
-| Panel | mouse resting on the small notch with Left Ctrl held | 460 x 150 | corners; microphone, sleep, "Ready", four quick buttons |
+| Panel | the mouse rests on him for 2 s without a click, or hovers with Left Ctrl held; "open the notch" | 560 x 176, 274 with files | see The open notch |
+| Peek | something new: a song 4 s, a screenshot or a download 7 s, something that starts within 5 minutes 20 s | 400 x 66 | its picture, name 16, one grey line 11, eyes, what you can do with it |
 
 - The status ring is the Wi-Fi button: the notch never opens under the mouse there, the ring's unlit parts brighten, and a click
   opens Windows' own list of networks. Resting on it does not open the panel.
@@ -61,7 +69,9 @@ hearts when thanked.
   like liquid: a smooth rounded edge (a smooth-minimum blend, no hard bite), and words near the edge fade to black before
   they reach it. The opening grows and closes with the same spring, and follows the pointer with about 30 ms of give.
   The circle sits on the middle of the arrow, with the tip inside it. Clicks pass through at once.
-  It applies to Rest, Line, Level and Card. Views with something to press (Ask, Sheet, Panel, Teleprompter) stay whole.
+  It applies to everything he shows: what is only there to read never blocks the mouse. Only buttons and rows you can press do: towards one the
+  opening gets smaller, and on it (5 around it) the notch is whole and takes the click. The Panel and the Teleprompter stay whole.
+  A card without a Close button has a round x, 22 across, left of the ring.
   Holding Left Ctrl keeps the notch whole, so it can be hovered, clicked and dragged.
 - If Windows animations are off, the shape changes size at once and only the fade remains.
 
@@ -70,12 +80,16 @@ hearts when thanked.
 - While he is working, clicks pass through the notch so his own clicks land on the app. Esc stops him.
 - Hidden while a full-screen app is up and he has nothing to say.
 - "Move to the next screen" moves him to the top centre of that screen.
+- "Appear on both screens": the same notch at the top centre of each. The one on the mouse's screen takes the clicks.
+- A number that changes (timer, volume, battery) is redrawn in place. Only a different view fades in.
 - Left-click: listen (or stop a running task). Right-click: Listen, Sleep, Quit Buddy.
 
 ## Added views (reference: Nixi's states for lists, timers, music, teleprompter)
 | View | When | Size | Contents |
 | --- | --- | --- | --- |
-| Live rest | something is running | grows to fit, both sides equal | countdown, stopwatch, recording dot or song on the left; eyes; battery |
+| Live rest | something is running | grows to fit, both sides equal | countdown, stopwatch or recording dot on the left; eyes; battery |
+| Song or video | something plays | as small as at rest | time, eyes, battery, and under the eyes a line of 46 x 2 that fills up as it plays (none for live streams) |
+| Song or video, new | its first 4 s | up to 104 of name | note sign and name in place of the time; eyes; battery. Never wider than that, then small again |
 | Sheet | a list, notes, the shelf, the clipboard of results | 460 x as needed (8 rows) | title, rows you can click, small buttons below |
 | Level | volume, brightness or charger changed | 460 x 36, 1.6 s | name, bar, number |
 | Teleprompter | reading a script | 620 x 190 | large scrolling text; resting the mouse pauses it, a click closes it |
@@ -83,17 +97,123 @@ hearts when thanked.
 | Hologram | "hologram mode" | 960 x 600, see-through | a turning wire globe with your open windows around it |
 
 - Music in the panel: song name, previous / play / next, Lyrics.
-- Drag the notch down to float it anywhere (rounded pill, no ears). Drag it back to the top edge to dock it.
+- Drag the notch anywhere. Near an edge or a corner he takes hold of it (see "Liquid"); in the open he floats (rounded pill, no ears).
 - Glass style: the same shape at 82% opacity. Extras for the face: glasses, monocle, bow tie. Nothing else changes.
 - Small line icons only from Segoe Fluent Icons. Recording is the only red mark (`#F26B5E`).
 
+### Pictures to choose from (tabs)
+- A Sheet with tiles instead of rows: 176 x 99 pictures, 10 apart, 3 across (2 for 1, 2 or 4), at most 6 at once, then "More". Never the whole screen.
+- Number in a blue pill at the top left of each picture, the same number he accepts by voice. One line with the name below.
+- No picture: the name in large letters on the chip colour. Mouse over: a 3 wide white ring. Pressed: blue ring.
+
+## Things to read
+Never a block of text. One thought, one place; the eye must find the next one without reading.
+- **What's new / how to:** to take in at a glance, always the same size, never longer with more news. Tiles on black as in Activity. The newest thing gets
+  one wide tile: its sign on a black disc 44, a small blue "New", its name (17 semibold), one sentence (12 grey) and one button. Under it at most four small tiles,
+  two beside each other: sign, name (13 semibold), one short line (11 grey), a small arrow. A whole small tile is the button. Only what is new since the last showing; more than five: pages, "More 1 of 2" at the top right.
+- **No card is higher than the screen.** One that would be is made smaller as a whole until it fits with 12 to spare.
+- **Lists to read** (summaries, sessions, results): a grey dot for each point, its lines hang under its first word, 9 between points, 20 from line to line.
+  A line that ends with a colon is a heading: semibold, no dot.
+- **Long answers** (more than 3 lines): each sentence starts on a new line, 7 between them.
+
+## Networks (the internet is gone)
+A Sheet: title 16, one grey line under it (what he waits for, or how to answer). Rows of 46: a round number (blue when Windows knows the password, grey
+when not), the name 14 semibold, "Password saved" / "Needs the password" 12 grey, Wi-Fi sign with its strength at the right. Known ones first, then the
+strongest; at most 6. Buttons: Refresh, Close.
+
+## Loaders (references: two sheets from Pinterest, white line loaders on black tiles, and loaders made of dots)
+Our own drawings, in `loaders.py`. White on black, one shape each, 20 pictures a second, a round of 1.2 to 2 s. A loader only moves while that
+thing is really happening; when it ends, it is gone. With Windows animations off it stands still.
+
+| Loader | Looks like | When |
+| --- | --- | --- |
+| wifi | a dot, then three waves one after the other, then they fade | no internet, or connected without internet; waiting for a slow connection |
+| download | an arrow falls onto a line, again and again | a browser is saving a file. Beside it: how much has arrived. Gone when it stops growing |
+| search | a magnifying glass going round | finding, searching, researching |
+| send | an envelope with speed lines | writing or sending a message |
+| read | a book turning a page | reading files, notes, sessions |
+| picture | two photos, the front one tilting | looking at the screen or through the camera |
+| scan | a field of dots, a bright column passing | working on the laptop with the cursor |
+| think | a wave of dots | everything else he is busy with |
+
+- Busy: 24 x 20 at the right of the line, where the three dots were. Running at rest: 16 beside the clock.
+- A connection lost or found, and a finished download: one line for 3 s, no sound.
+
+## Dot numbers (reference: the activity picture)
+Digits of 5 x 7 round dots. Dot 0.84 of the step. White; `#3A3A3A` when there is nothing to show (two dashes).
+
+## Activity (reference: dark tiles with dot numbers)
+460 wide. Strip with the eyes in the middle, then tiles `#1D1D1D`, radius 18, 8 apart: Activity, Sleep time / Heart rate (full width) / Stress, Energy.
+Each: name 16, one grey line 11, dot number (step 5), a black pill with sign and unit, a small graph over the day, its ends named in 10.
+- Only measured things get a number. Activity: how long the laptop was on and awake today (Windows' own record), against the same hour on earlier days.
+  Energy: the laptop's battery. Sleep, heart rate and stress show two dashes and "coming soon" until something measures them.
+
+## The open notch (same letters and tiles as Activity)
+560 wide. Strip: time, microphone, sleep, mirror, eyes in the middle, ring. Then tiles on black, 6 apart:
+- Song (left): cover 94, name 16, who 11, a line for how far it is with both times in 10, back / pause / next, Lyrics. Nothing plays: "Ready" and four quick buttons.
+- Week (right, 214): month 16, the chosen day's name 11, seven days from today, numbers in dots (step 1.5), the chosen one black on a white circle, a small dot
+  under days that have something. Below it the next thing of that day with its time; "Join" in green from 15 minutes before, only for Meet, Zoom, Teams and Webex links.
+- Shelf (3) and Screenshots (4): only when there is something. Click opens, pulling takes the file along. A program is never started, only shown in its folder.
+- Left alone it closes 300 ms after the mouse leaves. A click that was meant for what lies behind him never opens him.
+
+## Peek
+Left the picture (46 high), then name and grey line, eyes, right one button (copy, Join) or the moving bars of a song. Waits while the mouse is on it.
+Never over listening, answers, questions or a full-screen app.
+
+## Mirror
+444 x 250, radius 18, the camera the other way round. The picture is never kept or sent; the camera goes off as soon as the card closes, at the latest after 2 minutes.
+If all is black he says that the camera's cover may be closed.
+
+## Money (same tiles as Activity)
+460 wide, strip with the eyes in the middle, tiles `#1D1D1D`, radius 18, 8 apart. Today / This week, This month (full width), Where it went (full width).
+- Number in dots (step 5), pill with the coin sign and "Rs". From 100,000 on in thousands, the pill says "k Rs". Nothing noted: two dashes.
+- This week: seven bars, Monday to Sunday. This month: one bar for each day. The tallest bar is the dearest day; no colours, no good or bad.
+- Where it went: at most four kinds, dearest first: name 13, a white bar on `#2C2C2C`, 6 thick, round ends, the amount at the right in 12. A chip "Add" under it.
+
+## Prayer times
+One tile, full width: the next prayer in 16, "in 25 min, Multan" grey 11, its time in dots, pill with the clock sign and AM or PM.
+Under it five columns, name 11 grey, time 13 white; the next one on `#2C2C2C`, radius 10. Nothing else.
+
+## Alarm
+A plain card: title "Wake up", the time as a row, two chips: "I'm awake", "5 more minutes". Stays until answered. No red, no blinking.
+
+## Timer (reference: black card, blue panel with a cyan ring)
+400 wide. Strip with the eyes, three chips (5, 10, 20 min; the one in use `#1B4F6B` with `#14DDF7` words), then on black: "Timer" or its name 13 grey,
+dot numbers (step 6), Stop. At the right a panel `#1B4F6B`, radius 22: ring `#14DDF7` on `#163D52`, 11 thick, round ends, as long as the time that is left,
+from the top; a black disc with pause or play. Shown for 20 s when a timer is set, on "show my timer", and as long as the mouse is on it.
+Afterwards the small notch keeps the countdown with a small ring. The x closes the card; the timer goes on.
+
 ## The last app (reference: a black circle with a white line gear, apart from the notch)
-- A circle of its own, 36 across, 8 to the right of the top notch: the window you were in before this one, as a 19 white
+- A circle of its own, 26 across, on the middle line of the notch at rest (5 free above and below, so it never hangs lower), 8 to the right of the top notch: the window you were in before this one, as a 14 white
   line icon on black (no tile, no colour). Windows' own line icon where there is one, otherwise the outline of the logo.
 - Hidden. Slides out from under the notch's end and grows when the mouse comes within 60 of it; goes back beyond 85.
 - One click goes back to that window. Chip grey under the mouse, 6% smaller while pressed.
 - The notch itself opens a circle of 1.5 pointer heights for the mouse; its ring corner never does.
 - Sound bars: four, one for each range of pitch in the real voice (yours while he listens, his while he talks). Flat in silence.
+
+## Liquid: holding on to an edge (references: "Venom Button" by Aleksei Budilov on Pinterest, black drops that merge; DNEG and Image Engine on how the symbiote takes hold)
+What the references do, and what is taken from it. Only the behaviour of the liquid: no face, teeth, tongue, logo or name of the character.
+- **It reaches first.** Thin strands leave the body one after the other (30 to 60 ms apart), each bent its own way, thick at the root, a small bead at the tip.
+- **It grips.** A tip that touches spreads into a small foot and stays on that spot while the body moves on.
+- **It pulls itself over.** The body follows its strands, they get thicker as they get shorter, and a neck joins body and edge before they meet.
+- **It lets go late.** Pulled away, strands get longer and thinner and snap one by one; both ends spring back.
+
+Rules
+- One liquid: body, strands and edge are one shape, joined with soft curves everywhere (distances blended with a smooth minimum). Never a seam, never a straight joint.
+- To another screen: 0.34 s back (84 px away from it, 23 px down, pressed together by 16%, the strands still hold), then they snap and he shoots across with a tail (0.34 to 0.56 s, fast start), 46 px below the edge there; the strands reach up and pull him in. About 1.3 s in all. His size goes over smoothly from one screen's scale to the other's during the flight. Without animations he is simply there.
+- Black like the notch. While it is liquid there is a thin wet light on the upper left rim (`#8C93A3` at 45%), gone when it is still.
+- In the hand he is exactly under the mouse; only his surface lags and wobbles.
+- Strands reach out from 96 px; let go within 84 px of an edge and he takes it. Two edges within reach: the corner. On the top edge, within 90 px of the middle: the middle.
+- Landing: a spring with one small overshoot, over in about 500 ms. The feet run out along the edge and come back (350 ms). At the end the shape is exactly the still one: no jump.
+- Works from any moment: caught again in mid air, he is in the hand at once.
+- "Show animations" off in Windows: he is simply there, no strands.
+
+Where he sits, and how he looks there
+- **Top**: as always. **Bottom**: the same, standing on the edge; cards grow upwards. When the hidden taskbar comes out he steps up on it.
+- **Left and right**: a standing strip, 64 px wide: eyes, the time in two lines, what is running, the status ring. Cards and lines open sideways out of the edge.
+- **Corners**: flat on both edges, one round corner, a hollow curve at each end.
+- The circle with your last app goes where there is room: beside him, or below the standing strip. Side and left notch move out of his way.
+- After 60 minutes (`home_after`) away from the top middle, and only while nobody uses him, he sinks into the edge and comes out at the top middle. "Back to the top" does it at once.
 
 ## Motion of everything that comes out of an edge
 - One spring: about 0.25 s out with a trace of overshoot, 0.2 s back with none. It grows in both directions, like liquid;
@@ -119,3 +239,17 @@ hearts when thanked.
 - Colour says which switch: off for sound and microphone red #FF453A, microphone on green #30D158, camera off purple #BF5AF2,
   airplane mode orange #FF9F0A, Caps Lock cyan #40C8E0, Num Lock indigo #7D7AFF. Back to normal is light grey.
 - Never takes the mouse. Also shown over full-screen video, where the volume matters most.
+
+## Video colours (reference: the user's picture of a black notch with a red glowing edge)
+- While a video plays in a window you can see, the edge of the top notch glows: a line of 2 just inside its outline, the hollow curves
+  included, and its light on the screen around it, strong close by, gone after 26. The notch itself stays black, and so do cards behind their words.
+  Never a line along the edge of the screen. No video, paused or out of sight: no glow.
+- At most two colours, the video's own main ones; one when it has no more. They pass into each other through a soft grey, so no third colour appears.
+- The same scene keeps the same colours; they change when the picture does.
+- The picture is looked at about once a second, very small, in memory only. Only the part that moves (the video), not the page.
+- Quiet, never neon and never a rainbow: a colour keeps its hue but is at most 46% pure and never fully bright; its light is at most two thirds strong. Greys are left out, unless all of it is grey.
+- A grey film stays grey. No hue is ever invented or swapped for a prettier one.
+- Motion: colours glide to new ones in about a second, never a jump or a flash, and wander round the edge very slowly (50 s). In and out: 0.8 s.
+  Windows animations off: colours still glide, nothing wanders.
+- The light is never clickable and goes away where the mouse opens the notch.
+- Only the top notch. The side notches keep their black, because colour there already means something.

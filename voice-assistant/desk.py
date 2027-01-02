@@ -11,6 +11,7 @@ import re
 import subprocess
 import threading
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -62,13 +63,24 @@ class Desk:
                 self._load_lyrics()
             time.sleep(0.6 if now else 5)
 
+    def pause(self) -> None:
+        """Pauses what the browser plays right now."""
+        self.ask("pause")
+
     def mic_taken(self) -> bool:
         """Another app (dictation, a call) is using the microphone right now."""
         return any(pid != os.getpid() for pid in self.state.get("mic") or [])
 
     def song(self) -> tuple[str, str, bool] | None:
         s = self.state
-        return (s["title"], s.get("artist") or "", bool(s.get("playing"))) if s.get("title") else None
+        plain = lambda t: unicodedata.normalize("NFKC", t or "")       # titles in fancy letters, as ordinary ones
+        return (plain(s["title"]), plain(s.get("artist")), bool(s.get("playing"))) if s.get("title") else None
+
+    def playing(self) -> list[str]:
+        """The names of everything that plays right now, the main one first."""
+        song, rest = self.song(), self.state.get("playingall") or []
+        rest = [rest] if isinstance(rest, str) else rest
+        return list(dict.fromkeys(([song[0]] if song and song[2] else []) + [unicodedata.normalize("NFKC", t) for t in rest if t]))
 
     def _load_lyrics(self) -> None:
         song = self.song()

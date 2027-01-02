@@ -85,14 +85,15 @@ class LeftNotch:
         P = self.top.px
         x0, y0, x1, y1 = self.top._work()
         out, fill, turn = max(0.0, self.open.x), min(1.0, max(0.0, self.fill.x)), min(1.0, max(0.0, self.turn.x))
-        state = (self.kind, self.value, round(out, 3), round(fill, 3), round(turn, 2), x0, y0, y1)
+        mid = self.top.clear(False, P(TALL))
+        state = (self.kind, self.value, round(out, 3), round(fill, 3), round(turn, 2), x0, mid)
         if state == self.painted and self.layer.shown:
             return
         if self.painted is None:
             self.layer.raise_top()
         self.painted = state
         frame = self.draw(out, fill, turn)
-        self.layer.paint(frame, x0, (y0 + y1 - frame.height) // 2)
+        self.layer.paint(frame, x0, mid - frame.height // 2)
 
     def draw(self, out: float, fill: float, turn: float) -> Image.Image:
         P = self.top.px

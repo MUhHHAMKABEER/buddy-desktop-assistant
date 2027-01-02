@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Buddy">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<title>Buddy</title>
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<style>
+:root{color-scheme:dark;--page:#000;--card:#141519;--chip:#26272b;--press:#34363c;--text:#fff;--second:#a9abb2;--blue:#2563eb;--red:#f26b5e;
+  --out:cubic-bezier(.23,1,.32,1);--sheet:cubic-bezier(.32,.72,0,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;overscroll-behavior:none;background:var(--page)}
+body{color:var(--text);font:17px/1.4 -apple-system,system-ui,"Segoe UI",sans-serif;height:100dvh;overflow:hidden;overscroll-behavior:none}
+[hidden]{display:none!important}
+main{width:100%;max-width:592px;margin:0 auto;height:var(--tall,100dvh);display:flex;flex-direction:column;
+  padding:env(safe-area-inset-top,0px) calc(env(safe-area-inset-right,0px) + 16px) calc(env(safe-area-inset-bottom,0px) + 12px) calc(env(safe-area-inset-left,0px) + 16px)}
+button,input{font:inherit;color:inherit;border:0;border-radius:999px;min-height:44px}
+button{background:var(--chip);padding:0 16px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+  transition:transform .1s var(--out),background-color .1s}
+button:active{transform:scale(.96);background:var(--press)}
+@media (hover:hover) and (pointer:fine){button:hover{background:var(--press)}.blue:hover{background:#1d4ed8}#talk:hover{background:#e6e6e6}#talk.on:hover{background:var(--red)}}
+:focus-visible{outline:2px solid #fff;outline-offset:3px}
+svg{display:block;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.round{width:52px;height:52px;padding:0;display:grid;place-items:center;flex:none}
+.blue{background:var(--blue);font-weight:600}
+.blue:active{background:#1d4ed8}
+input{background:var(--card);padding:0 18px;min-width:0;width:100%}
+input::placeholder{color:var(--second);opacity:1}
+
+header{position:relative;flex:none;height:96px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+#more{position:absolute;right:-8px;top:8px;width:44px;height:44px;background:none}
+.eyes{display:flex;gap:16px;height:32px;align-items:center;transition:transform .18s var(--out)}
+.eyes i{display:block;width:10px;height:26px;border-radius:5px;background:#fff;transition:transform .18s var(--out)}
+.eyes i{animation:blink 5.2s infinite}
+.listening .eyes i{animation:none;transform:scaleY(1.2)}
+.working .eyes{animation:look 1.6s var(--out) infinite}
+.working .eyes i{animation:none;transform:scaleY(.8)}
+.happy .eyes i{animation:none;height:10px;width:20px;border-radius:10px 10px 0 0;background:none;border:solid #fff;border-width:5px 5px 0}
+.away .eyes i{animation:none;transform:scaleY(.2)}
+@keyframes blink{0%,94%,100%{transform:none}97%{transform:scaleY(.1)}}
+@keyframes look{0%,100%{transform:translateX(-7px)}50%{transform:translateX(7px)}}
+#state{font-size:15px;color:var(--second);text-align:center}
+.away #state{color:var(--red)}
+
+#log{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:8px;padding:8px 0 16px}
+#log::before{content:"";margin-top:auto}
+#empty{color:var(--second);text-align:center;margin:0 auto auto;max-width:280px;text-wrap:balance}
+.msg{max-width:86%;padding:9px 14px;border-radius:20px;background:var(--card);align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.new{animation:rise .2s var(--out)}
+.me{align-self:flex-end;background:var(--blue)}
+.msg ul{list-style:none}
+.msg li{padding:8px 0;border-top:1px solid var(--chip)}
+.msg b{display:block;font-weight:600;padding-bottom:6px}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+
+#ask{display:flex;gap:8px;padding-bottom:12px;flex:none}
+#ask button{flex:1;min-height:50px}
+#chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;flex:none;margin:0 -16px;padding:4px 16px 12px}
+#chips::-webkit-scrollbar{display:none}
+#chips button{flex:none;font-size:15px}
+#controls{display:flex;align-items:center;justify-content:center;gap:32px;flex:none;padding:4px 0 8px}
+#talk{width:84px;height:84px;padding:0;background:#fff;color:#000;display:grid;place-items:center;flex:none}
+#talk:active{background:#e6e6e6}
+#talk svg{width:34px;height:34px}
+#talk.on{background:var(--red);color:#fff}
+#talk.on svg,#talk:not(.on) .bars{display:none}
+.bars{display:flex;gap:5px;height:36px;align-items:center}
+.bars i{width:6px;height:36px;border-radius:3px;background:#000;transform:scaleY(.17)}
+#cut{color:var(--red)}
+.gone{visibility:hidden}
+#typing{display:flex;gap:8px;flex:none;padding:4px 0}
+#typing input{min-height:52px}
+
+#pair{justify-content:center;gap:24px;text-align:center}
+#pair .eyes{justify-content:center}
+h1{font-size:24px;line-height:1.2;text-wrap:balance}
+#pair p{color:var(--second);margin-top:8px;text-wrap:balance}
+#pair form{display:flex;flex-direction:column;gap:12px}
+#pair label{font-size:15px;color:var(--second);text-align:left;padding-left:18px}
+#pair input,#pair button{min-height:52px}
+#pair input{text-transform:uppercase;letter-spacing:.08em}
+#pair input::placeholder{text-transform:none;letter-spacing:0}
+#error{color:var(--red);min-height:24px;font-size:15px}
+
+dialog{border:0;background:var(--card);color:inherit;width:100%;max-width:560px;margin:auto auto 0;border-radius:26px 26px 0 0;max-height:86dvh;overflow-y:auto;overscroll-behavior:contain;
+  padding:20px 20px calc(env(safe-area-inset-bottom,0px) + 20px)}
+dialog[open]{animation:sheet .28s var(--sheet)}
+dialog::backdrop{background:rgb(0 0 0/.6)}
+@keyframes sheet{from{transform:translateY(100%)}}
+dialog h2{font-size:17px;padding:20px 0 4px}
+dialog header{height:auto;flex-direction:row;justify-content:space-between}
+dialog header h2{padding:0;font-size:20px}
+dialog p,dialog li{font-size:15px;color:var(--second)}
+dialog ol{padding-left:20px;display:grid;gap:6px;margin:4px 0 12px}
+dialog li strong{color:var(--text);font-weight:600;overflow-wrap:anywhere}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row button{flex:1;font-size:15px}
+#voice{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;padding:0;margin-top:12px;border-radius:12px}
+#voice:active{transform:none}
+#voice i{width:51px;height:31px;border-radius:16px;background:var(--press);padding:2px;transition:background-color .18s}
+#voice i::after{content:"";display:block;width:27px;height:27px;border-radius:50%;background:#fff;transition:transform .18s var(--out)}
+#voice[aria-checked=true] i{background:var(--blue)}
+#voice[aria-checked=true] i::after{transform:translateX(20px)}
+#leave{width:100%;margin-top:24px;color:var(--red)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (max-height:480px){header{height:64px}#talk{width:64px;height:64px}}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after,::backdrop{animation:none!important;transition:none!important}
+  .new,dialog[open]{animation:fade .2s!important}
+  @keyframes fade{from{opacity:0}}
+}
+</style>
+</head>
+<body>
+<main id="pair" hidden>
+  <div class="eyes" aria-hidden="true"><i></i><i></i></div>
+  <div><h1>Connect to your laptop</h1>
+  <p>Say "Buddy, connect my phone" and point this phone's camera at the picture.</p></div>
+  <form id="pairform">
+    <label for="code">Or type the code under the picture</label>
+    <input id="code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="24" enterkeyhint="go" placeholder="16 letters and numbers">
+    <button class="blue">Connect</button>
+    <div id="error" role="alert"></div>
+  </form>
+</main>
+
+<main id="app" hidden>
+  <h1 class="sr">Buddy</h1>
+  <header>
+    <div class="eyes" aria-hidden="true"><i></i><i></i></div>
+    <div id="state" role="status">Connecting</div>
+    <button id="more" class="round" aria-label="Settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.2"/></svg></button>
+  </header>
+  <div id="log" role="log" aria-label="Conversation" tabindex="0"><p id="empty">Press the button and say what to do on your laptop.</p></div>
+  <div id="ask" hidden><button class="blue" data-say="yes">Yes</button><button data-say="no">No</button></div>
+  <div id="chips">
+    <button data-say="what's going on">What's going on</button>
+    <button data-say="are my claude sessions done">Claude sessions</button>
+    <button data-say="play pause">Play or pause</button>
+    <button data-say="lock the laptop">Lock laptop</button>
+  </div>
+  <div id="controls">
+    <button id="keys" class="round" aria-label="Type instead"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="3"/><path d="M6.5 9.5h.01M10.2 9.5h.01M13.9 9.5h.01M17.5 9.5h.01M8 14.5h8"/></svg></button>
+    <button id="talk" aria-label="Talk" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5"/></svg>
+      <span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>
+    <button id="cut" class="round gone" aria-label="Stop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></button>
+  </div>
+  <form id="typing" hidden>
+    <button type="button" id="back" class="round" aria-label="Talk instead"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5"/></svg></button>
+    <input id="text" aria-label="What to do on your laptop" placeholder="What should I do?" autocomplete="off" enterkeyhint="send" maxlength="500">
+    <button class="round blue" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+  </form>
+</main>
+
+<dialog id="menu" aria-labelledby="menuname">
+  <header><h2 id="menuname">Settings</h2><button id="shut">Done</button></header>
+  <button id="voice" role="switch" aria-checked="true">Speak the answers <i aria-hidden="true"></i></button>
+  <h2>Put Buddy on your Home Screen</h2>
+  <ol><li>Copy your code with the button below.</li><li>In Safari press Share, then <strong>Add to Home Screen</strong>.</li><li>Open Buddy from there and paste the code once.</li></ol>
+  <div class="row"><button data-copy="code">Copy code</button></div>
+  <h2>Ask with "Hey Siri"</h2>
+  <ol>
+    <li>In the Shortcuts app make a new shortcut and name it <strong>Ask Buddy</strong>.</li>
+    <li>Add <strong>Dictate Text</strong>.</li>
+    <li>Add <strong>Get Contents of URL</strong> and paste the address. Open its details and set Method to <strong>POST</strong>.</li>
+    <li>Under Headers add <strong>X-Key</strong> and paste the key as its value.</li>
+    <li>Under Request Body (JSON) add a text field named <strong>text</strong> and choose Dictated Text.</li>
+    <li>Add <strong>Get Dictionary Value</strong> for <strong>answer</strong>, then <strong>Speak Text</strong>.</li>
+  </ol>
+  <div class="row"><button data-copy="address">Copy address</button><button data-copy="siri">Copy key</button></div>
+  <p id="copied" role="status" style="min-height:22px;margin-top:8px"></p>
+  <button id="leave">Disconnect this phone</button>
+</dialog>
+
+<script>
+const $=id=>document.getElementById(id),app=$("app"),te=new TextEncoder(),wait=ms=>new Promise(r=>setTimeout(r,ms));
+const clean=s=>s.replace(/[^a-z0-9]/gi,"").toUpperCase();
+const store={get:k=>{try{return localStorage.getItem(k)||""}catch{return ""}},set:(k,v)=>{try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch{}}};
+
+// ---- the code: from the picture on the laptop, kept on this phone, never sent. Requests are signed with it.
+let code=store.get("buddy-code"),skew=0;
+const shown=new URLSearchParams(location.hash.slice(1)).get("k");
+if(shown){code=clean(shown);store.set("buddy-code",code);history.replaceState(null,"","/")}
+
+const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join("");
+async function sign(...parts){
+  const key=await crypto.subtle.importKey("raw",te.encode(code),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  return hex(await crypto.subtle.sign("HMAC",key,await new Blob(parts).arrayBuffer()))}
+async function api(path,data,again=true){
+  const body=data instanceof ArrayBuffer?data:te.encode(JSON.stringify(data||{})),ts=String(Math.floor(Date.now()/1000+skew)),nonce=hex(crypto.getRandomValues(new Uint8Array(8)));
+  const res=await fetch(path,{method:"POST",body,signal:AbortSignal.timeout(path==="/poll"?35000:30000),
+    headers:{"X-Time":ts,"X-Nonce":nonce,"X-Sign":await sign(path+"\n"+ts+"\n"+nonce+"\n",body)}});
+  if(res.ok&&res.headers.get("Content-Type")==="audio/wav")return res.arrayBuffer();
+  const out=await res.json().catch(()=>({}));
+  if(out.now)skew=out.now-Date.now()/1000;
+  if(!res.ok&&out.stale&&again)return api(path,data,false);
+  if(!res.ok)throw Object.assign(new Error(out.error||"Error"),{status:res.status});
+  return out}
+
+// ---- what you see
+let laptop={},sending=0,recording=false,speaking=false,away=false,happy=0;
+function draw(){
+  const busy=laptop.busy||sending>0;
+  const [look,words]=recording?["listening","Listening"]:away?["away",away]:busy?["working","Working on it"]:speaking?["","Speaking"]:laptop.asking?["","Yes or no?"]
+    :[Date.now()<happy?"happy":"",laptop.locked?"Ready. Your laptop is locked, so I can't click or type":"Ready"];
+  app.className=look;
+  if($("state").textContent!==words)$("state").textContent=words;
+  $("ask").hidden=!laptop.asking||recording||busy;
+  $("cut").classList.toggle("gone",!(busy||speaking)||recording)}
+function add(m,fresh){
+  $("empty")?.remove();
+  const d=document.createElement("div");d.className="msg"+(m.me?" me":"")+(fresh?" new":"");
+  if(m.rows?.length){
+    const b=document.createElement("b"),ul=document.createElement("ul");b.textContent=m.text;
+    for(const r of m.rows){const li=document.createElement("li");li.textContent=r;ul.append(li)}
+    d.append(b,ul)}
+  else d.textContent=m.text;
+  $("log").append(d);$("log").scrollTop=d.offsetTop-$("log").offsetTop-(d.offsetHeight>$("log").clientHeight?8:-1e6)}
+function show(on){$("pair").hidden=on;app.hidden=!on}
+function forget(why){code="";store.set("buddy-code","");hush();show(false);$("error").textContent=why||""}
+
+// ---- news from the laptop: one request stays open until something happens
+let seen=0,start,state,loop=0;
+async function listen(){
+  const mine=++loop;let first=true;
+  while(code&&mine===loop&&!document.hidden){
+    try{
+      const out=await api("/poll",{after:seen,start,state});
+      if(mine!==loop)return;
+      if(out.start!==start)seen=0;
+      const old=start===undefined;
+      start=out.start;state=laptop=out.state;away=false;
+      for(const m of out.items)if(m.id>seen){add(m,!old);if(m.speak&&!old){happy=Date.now()+1200;setTimeout(draw,1250);say(m.id)}}
+      seen=Math.max(seen,out.last);first=false;draw()
+    }catch(e){
+      if(mine!==loop)return;
+      if(e.status===401){forget("That code doesn't work any more. Connect again.");return}
+      away=e.status===429?"Too many wrong codes. Wait five minutes.":"Can't reach your laptop. Is it on, and is Tailscale on?";state=undefined;draw();await wait(e.status===429?30000:2500)}}}
+
+// ---- his voice
+let ctx,player,turn=0;
+const voiceOn=()=>store.get("buddy-voice")!=="off";
+function kind(k){if(navigator.audioSession)try{navigator.audioSession.type=k}catch{}}      // iPhone: heard even with the silent switch on
+function wake(){ctx??=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state!=="running")ctx.resume().catch(()=>{});return ctx}
+function hush(){turn++;try{player?.stop()}catch{}player=null;speaking=false;draw()}
+async function say(id){
+  if(!voiceOn()||!ctx||recording)return;
+  const mine=++turn;
+  try{
+    const wav=await api("/speech",{id});
+    if(!(wav instanceof ArrayBuffer)||mine!==turn||recording)return;
+    const sound=await ctx.decodeAudioData(wav);
+    if(mine!==turn||recording)return;
+    try{player?.stop()}catch{}
+    kind("playback");await ctx.resume();
+    player=ctx.createBufferSource();player.buffer=sound;player.connect(ctx.destination);
+    const p=player;p.onended=()=>{if(player===p){player=null;speaking=false;draw()}};
+    p.start();speaking=true;draw()
+  }catch{}}                                                                               // the words are on the screen anyway
+
+// ---- your voice
+let mic,starting=false;
+function wavOf(blocks,rate){                                                              // 16 kHz, one channel, 16 bit
+  const all=new Float32Array(blocks.reduce((n,b)=>n+b.length,0));let at=0;for(const b of blocks){all.set(b,at);at+=b.length}
+  const step=rate/16000,n=Math.floor(all.length/step),out=new DataView(new ArrayBuffer(44+2*n)),tag=(o,s)=>[...s].forEach((c,i)=>out.setUint8(o+i,c.charCodeAt(0)));
+  tag(0,"RIFF");out.setUint32(4,36+2*n,true);tag(8,"WAVEfmt ");out.setUint32(16,16,true);out.setUint16(20,1,true);out.setUint16(22,1,true);
+  out.setUint32(24,16000,true);out.setUint32(28,32000,true);out.setUint16(32,2,true);out.setUint16(34,16,true);tag(36,"data");out.setUint32(40,2*n,true);
+  for(let i=0;i<n;i++){const a=Math.floor(i*step),b=Math.max(a+1,Math.floor((i+1)*step));let s=0;for(let k=a;k<b;k++)s+=all[k]||0;
+    out.setInt16(44+2*i,Math.max(-1,Math.min(1,s/(b-a)))*32767,true)}
+  return out.buffer}
+async function talk(){
+  if(starting)return;
+  if(recording){finish(true);return}
+  starting=true;wake();hush();
+  let stream;
+  try{kind("play-and-record");stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
+  catch(e){starting=false;add({text:e.name==="NotAllowedError"?"I can't use the microphone. Allow it for this page in Safari's page settings, or type instead.":"I can't find a microphone. You can type instead."},true);return}
+  await ctx.resume().catch(()=>{});
+  const source=ctx.createMediaStreamSource(stream),node=ctx.createScriptProcessor(2048,1,1),bars=[...document.querySelectorAll(".bars i")],levels=[0,0,0,0];
+  mic={stream,source,node,blocks:[],spoke:false,began:performance.now(),loud:performance.now(),floor:.01};
+  const m=mic;
+  node.onaudioprocess=e=>{
+    if(mic!==m)return;
+    const b=new Float32Array(e.inputBuffer.getChannelData(0));m.blocks.push(b);
+    let s=0;for(const v of b)s+=v*v;const rms=Math.sqrt(s/b.length),now=performance.now();
+    m.floor=Math.max(.0015,Math.min(.02,rms<m.floor?rms*.3+m.floor*.7:m.floor*1.004));
+    if(rms>Math.max(.006,m.floor*3)){m.loud=now;m.hits=(m.hits||0)+1;if(m.hits>2)m.spoke=true}
+    levels.pop();levels.unshift(Math.min(1,rms*9));
+    [1,0,2,3].forEach((l,i)=>bars[i].style.transform=`scaleY(${.17+.83*levels[l]})`);
+    if(m.spoke&&now-m.loud>1300||now-m.began>38000)finish(true);
+    else if(!m.spoke&&now-m.began>7000)finish(false)};
+  source.connect(node);node.connect(ctx.destination);
+  starting=false;recording=true;$("talk").classList.add("on");$("talk").setAttribute("aria-pressed","true");$("talk").setAttribute("aria-label","Send");draw()}
+async function finish(use){
+  const m=mic;if(!m)return;
+  mic=null;recording=false;m.node.disconnect();m.source.disconnect();m.stream.getTracks().forEach(t=>t.stop());kind("playback");
+  $("talk").classList.remove("on");$("talk").setAttribute("aria-pressed","false");$("talk").setAttribute("aria-label","Talk");
+  if(!use||performance.now()-m.began<400){draw();if(use===false)add({text:"I didn't hear anything."},true);return}
+  await send("/voice",wavOf(m.blocks,ctx.sampleRate))}
+
+// ---- sending
+async function send(path,data){
+  sending++;hush();
+  try{await api(path,data);await wait(600);return true}                                    // until the laptop says it is busy
+  catch(e){if(e.status===401)forget("That code doesn't work any more. Connect again.");else add({text:e.status===429?e.message:"I can't reach your laptop. Is it on, and is Tailscale on?"},true);return false}
+  finally{sending--;draw()}}
+document.querySelectorAll("[data-say]").forEach(b=>b.onclick=()=>{wake();send("/say",{text:b.dataset.say})});
+$("talk").onclick=talk;
+$("cut").onclick=()=>{hush();if(laptop.busy||sending)api("/stop").catch(()=>add({text:"I can't reach your laptop."},true))};
+const typing=on=>{$("typing").hidden=!on;$("controls").hidden=on;on?$("text").focus():$("keys").focus()};
+$("keys").onclick=()=>{if(recording)finish();typing(true)};
+$("back").onclick=()=>typing(false);
+$("typing").onsubmit=async e=>{e.preventDefault();wake();const text=$("text").value.trim();if(!text)return;$("text").value="";if(!await send("/say",{text})&&!$("text").value)$("text").value=text};
+$("pairform").onsubmit=async e=>{
+  e.preventDefault();code=clean($("code").value);$("error").textContent="";
+  if(code.length!==16){$("error").textContent="The code has 16 letters and numbers.";code="";return}
+  try{await api("/poll",{after:0});store.set("buddy-code",code);$("code").value="";open()}
+  catch(x){code="";$("error").textContent=x.status===401?"That code doesn't work.":x.status===429?x.message:"Can't reach your laptop."}};
+
+// ---- settings
+$("more").onclick=()=>{$("copied").textContent="";$("voice").setAttribute("aria-checked",voiceOn());$("menu").showModal()};
+$("shut").onclick=()=>$("menu").close();
+$("menu").onclick=e=>{if(e.target===$("menu")&&e.clientY<$("menu").getBoundingClientRect().top)$("menu").close()};
+$("voice").onclick=()=>{store.set("buddy-voice",voiceOn()?"off":"");$("voice").setAttribute("aria-checked",voiceOn());if(!voiceOn())hush()};
+$("leave").onclick=()=>{$("menu").close();forget("")};
+document.querySelectorAll("[data-copy]").forEach(b=>b.onclick=async()=>{
+  const what=b.dataset.copy,siri=(await sign("siri")).slice(0,40);
+  try{await navigator.clipboard.writeText(what==="code"?code:what==="siri"?siri:location.origin+"/siri");$("copied").textContent="Copied."}
+  catch{$("copied").textContent="This phone didn't allow copying."}});
+
+// ---- keyboard, coming back to the page
+const fit=()=>{document.documentElement.style.setProperty("--tall",visualViewport.height+"px");scrollTo(0,0)};
+if(window.visualViewport)visualViewport.addEventListener("resize",fit);
+document.addEventListener("visibilitychange",()=>{if(document.hidden){loop++;if(recording)finish()}else if(code)listen()});
+function open(){$("log").replaceChildren(Object.assign(document.createElement("p"),{id:"empty",textContent:"Press the button and say what to do on your laptop."}));seen=0;start=state=undefined;laptop={};away=false;show(true);draw();listen()}
+if(code)open();else show(false);
+</script>
+</body>
+</html>

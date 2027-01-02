@@ -45,9 +45,10 @@ def asks_everything(t: str) -> bool:
 class Aware:
     EVERY = 5.0
 
-    def __init__(self, log=print, laptop=lambda: "") -> None:
+    def __init__(self, log=print, laptop=lambda: "", known=lambda title: "") -> None:
         self.log, self.lock = log, threading.Lock()
         self.laptop = laptop                              # one line about the laptop itself: internet, battery, sound
+        self.known = known                                # what the thing in a window's title is: "your own code"
         self.windows: list[dict] = []
         self.sessions: list[dict] = []
         self.trail: deque = deque(maxlen=40)          # (app, title, from, until): what was in front
@@ -81,12 +82,16 @@ class Aware:
         if t - self.named > 300:
             self.named, self.names = t, watch.titles()
 
+    def named_title(self, w: dict) -> str:
+        what = self.known(w["title"])
+        return clean(w["title"])[:90] + (f" ({clean(what)})" if what else "")
+
     def facts(self, trail: bool = False, laptop: bool = False) -> str:
         """What is going on, in plain lines for the AI."""
         lines = [f"- {self.laptop()}"] if laptop else []
         for w in self.windows[:12]:
             how = "in front" if w["active"] else "minimised" if windows.user32.IsIconic(w["hwnd"]) else "behind"
-            lines.append(f"- window, {how}: {w['app']}: {clean(w['title'])[:90]}")
+            lines.append(f"- window, {how}: {w['app']}: {self.named_title(w)}")
         for s in self.sessions[:8]:
             lines.append(f"- Claude session \"{s['title']}\": {watch.WORDS[s['state']]}, last activity {watch.ago(s['quiet'])}")
         if trail and self.trail:

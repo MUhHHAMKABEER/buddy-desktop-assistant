@@ -14,7 +14,7 @@ CASES = [
     ("Search YouTube for lofi beats.", "url", "https://www.youtube.com/results?search_query=lofi+beats"),
     ("Play Coke Studio on YouTube.", "url", "https://www.youtube.com/results?search_query=coke+studio"),
     ("Search for computer networks OSI model.", "url", "https://www.google.com/search?q=computer+networks+osi+model"),
-    ("Google weather in Rawalpindi", "url", "https://www.google.com/search?q=weather+in+rawalpindi"),
+    ("Google weather in Lahore", "url", "https://www.google.com/search?q=weather+in+lahore"),
     ("Open github dot com.", "url", "https://github.com"),
     ("Open file explorer.", "app", "explorer"),
     ("Open my downloads", "app", "explorer shell:Downloads"),

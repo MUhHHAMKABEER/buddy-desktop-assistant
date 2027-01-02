@@ -31,6 +31,6 @@ def wants_quiet(text: str) -> bool:
 
 # you are speaking about him to someone else (dictating to Claude, a call), not to him
 ABOUT_HIM = re.compile(r"\bi (?:just )?(?:told|asked|said to) (?:him|buddy)\b|\bhe (?:was|is|did|does|could|can|would|will|should)(?:n't| not)\b|\bhe (?:searched|opened|said|keeps?|kept|just|tried|"
-                       r"started|replied|answered|heard|went)\b|\bfix (?:that|this|it|them) as well\b|\bwe should be able to\b|^(?:and )?(?:it's|its|this is|that's) (?:so |really |very )?annoying\b|\b(?:tell|ask) him to (?:fix|stop)\b")
+                       r"started|replied|answered|heard|went)\b|\bfix (?:that|this|it|them) as well\b|\bwe should be able to\b|^(?:and )?(?:it's|its|this is|that's) (?:so |really |very )?annoying\b|\b(?:tell|ask) him to (?:fix|stop)\b|\bhe should (?:be|have|know|not|also|always|just|only|never|respond|answer|listen|understand|move|stop|say)\b|\bhave to call him\b|\bcall(?:ed)? him \w+ times\b|\b(?:when|if) i (?:say|call|tell) buddy\b|\b(?:buddy|he|it) (?:was not|wasn't|is not|isn't) able to\b|\bi (?:want|need) him to\b|\badd (?:a|this|another|one more) features?\b|\bmove buddy to (?:that|the other) screen,? (?:ok|okay|and)\b")
 SMALL_TALK = re.compile(r"\b(?:thanks?|thank you|hello|hi|hey|good (?:morning|afternoon|evening|night|job|boy|work)|how are you|nice|well done|awesome|great|love you|sorry|haha|joke|"
                         r"you're|you are|are you|do you|your)\b")

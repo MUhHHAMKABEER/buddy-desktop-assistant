@@ -58,6 +58,8 @@ class Watcher:
                     meeting_check = time.time() + 60
                     self._meetings()
                     self._morning()
+                    if idle_seconds() < 600:
+                        self.queue.extend(self.b.speak_up(datetime.now()))
                 self._deliver()
             except Exception as e:                          # one bad check must not stop the others
                 from assistant import log
@@ -89,6 +91,8 @@ class Watcher:
             self.full_told = False
 
     def _breaks(self) -> None:
+        if not self.b.mem.get("care", True):
+            return
         if idle_seconds() > 300:                            # you stepped away: that was a break
             self.working_since = time.time()
         elif time.time() - self.working_since > 60 * int(self.cfg.get("break_after_minutes", 120)):
@@ -108,5 +112,5 @@ class Watcher:
         if self.cfg.get("morning_briefing", True) and 5 <= now.hour < 12 and self.b.mem.get("briefed") != today \
                 and idle_seconds() < 60:
             self.b.remember(briefed=today)
-            text = brief.compose(self.battery(), self.b.mem.get("timers", []))
+            text = brief.compose(self.battery(), self.b.mem.get("timers", []), more=self.b.day_ahead(now))
             self.queue.appendleft((text, "happy", True))

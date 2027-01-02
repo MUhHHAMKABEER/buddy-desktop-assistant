@@ -4,6 +4,7 @@
   alan         Piper, quick; also takes over if Pocket TTS can't run
   george       Kokoro, richer, but slower than he speaks on a laptop without a graphics card
   windows      the built-in Windows voice, used if the others can't load
+  fasih        Piper, for Urdu and Roman Urdu; takes over by himself for a line in Urdu (urdu.py)
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from pathlib import Path
 
 import numpy as np
 
+import urdu
 from sound import Bars, sd
 
 HERE = Path(__file__).resolve().parent
@@ -193,6 +195,7 @@ class Voice:
         self.engine, self.engine_name = None, None
         self.bars = (0.0,) * 4                                   # what he sounds like this moment, for the notch
         self.lock = threading.Lock()
+        self.urdu = urdu.UrduVoice(log)
         self.gen, self.speaking, self.quiet_until, self.gaps, self.soft = 0, False, 0.0, 0, -1
         threading.Thread(target=self._load, daemon=True).start()
 
@@ -238,7 +241,26 @@ class Voice:
         return self._load()
 
     def pieces(self, text: str):
-        """(sound, rate) in order, as early as possible."""
+        """(sound, rate) in order, as early as possible. A line in Urdu or Roman Urdu is said by the Urdu voice."""
+        lines: list[list] = []
+        for line in text.split("\n"):
+            mine = bool(urdu.kind(line)) and self.urdu.there
+            if lines and lines[-1][0] == mine:
+                lines[-1][1] += "\n" + line
+            else:
+                lines.append([mine, line])
+        for mine, part in lines:
+            if mine and self.urdu.load():
+                rate = self._rate()
+                yield from ((a, rate) for a in self.urdu.pieces(part, rate))
+            elif re.search(r"\w", part):
+                yield from self._english(part)
+
+    def _rate(self) -> int:
+        with self.lock:
+            return Pocket.RATE if isinstance(self.engine, Pocket) or self.engine_name == "george" else 22050
+
+    def _english(self, text: str):
         with self.lock:
             engine = self.engine
         if not isinstance(engine, Pocket):
@@ -265,7 +287,7 @@ class Voice:
                 if isinstance(engine, Pocket):
                     yield from ((a, Pocket.RATE) for a in engine.stream(spoken(part)))
                 else:
-                    yield from self.pieces(text[text.find(part[:20]):])
+                    yield from self._english(text[text.find(part[:20]):])
                     return
 
     def make(self, text: str) -> tuple[np.ndarray, int]:

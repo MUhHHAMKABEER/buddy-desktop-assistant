@@ -8,7 +8,6 @@ import subprocess
 import time
 import urllib.parse
 import urllib.request
-import webbrowser
 from pathlib import Path
 
 import commands
@@ -16,6 +15,7 @@ import files
 import pages
 import places
 import power
+import tabs
 import windows
 
 SEARCH = {"google": "https://www.google.com/search?q={}", "youtube": "https://www.youtube.com/results?search_query={}",
@@ -68,17 +68,17 @@ def open_target(target: str, cfg: dict) -> str:
         raise Failed(f"I can't find a folder called {name} on this laptop.")
     page = pages.asked(f"open {target}")
     if page:
-        webbrowser.open(page[0])
+        tabs.open_url(page[0])
         return page[1]
     if re.fullmatch(r"https://[\w-]+(?:\.[\w-]+)+(?:/[\w./?=&%#@+~-]*)?", target.strip()):
-        webbrowser.open(target.strip())
+        tabs.open_url(target.strip())
         return f"Opened {target.strip().split('/')[2].removeprefix('www.')}."
     running = windows.find(name)
     if running and windows.focus(running):
         return f"{running['app']} is up."
     sites = cfg.get("sites", {})
     if name in sites:
-        webbrowser.open(sites[name])
+        tabs.open_url(sites[name])
         return f"Opened {name}."
     action = commands.parse(f"open {name}", cfg)
     if action.kind != "unknown" and commands.run(action):
@@ -90,7 +90,7 @@ def open_target(target: str, cfg: dict) -> str:
             windows.focus(win)
         return f"Opened {target}."
     if re.fullmatch(r"[\w-]+(?:\.[\w-]+)+(?:/\S*)?", name):
-        webbrowser.open("https://" + name)
+        tabs.open_url("https://" + name)
         return f"Opened {name}."
     opened = places.show(name)
     if opened:

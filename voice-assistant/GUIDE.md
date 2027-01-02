@@ -23,7 +23,7 @@ Holding for less than 0.3 s, or pressing another key while holding (e.g. Right C
 - **Open** an app or site: "open chrome", "open whatsapp", "open youtube", "open gmail",
   "open file explorer", "open downloads", "open settings", "open github dot com",
   or any installed app by its Start-menu name ("open vlc").
-- **Search**: "search for OSI model", "google weather in Rawalpindi",
+- **Search**: "search for OSI model", "google weather in Multan",
   "search youtube for lofi beats", "play coke studio on youtube".
 - **Sound / media**: "volume up", "volume down", "mute", "pause", "play", "next song", "previous song".
 - **Windows**: "show desktop", "take a screenshot", "close this window", "switch window",
@@ -49,11 +49,21 @@ Add your own apps and websites in `config.json` under `apps` and `sites`.
 .venv\Scripts\python.exe test_commands.py
 .venv\Scripts\python.exe test_features.py
 .venv\Scripts\python.exe test_simple.py
+.venv\Scripts\python.exe test_cards.py
+.venv\Scripts\python.exe test_mouse.py
+.venv\Scripts\python.exe test_wifi.py
+.venv\Scripts\python.exe test_more.py
+.venv\Scripts\python.exe test_voice.py
+.venv\Scripts\python.exe test_daily.py
+.venv\Scripts\python.exe test_lower.py
 .venv\Scripts\python.exe test_listening.py 1
 .venv\Scripts\python.exe test_listening.py 2
+.venv\Scripts\python.exe test_listening.py 3
+.venv\Scripts\python.exe test_listening.py 4
 ```
 
-The last two play made-up speech into the listening code: whole sentences are kept, and he stops after five seconds.
+The last four play made-up speech into the listening code: whole sentences are kept (1), he stops after five seconds (2), slow and
+fast speech (3), and his name at any moment (4).
 
 ## Buddy - the notch (buddy.py)
 
@@ -62,7 +72,8 @@ the time, and a ring with your battery level, Wi-Fi and its strength (the four d
 **Click the ring to change the Wi-Fi** (or say "change the Wi-Fi"): Windows' own list of networks opens. The design rules are in DESIGN.md.
 
 - Say **"Buddy"** and then your task, e.g. "Buddy, open YouTube", "Buddy, what time is it?".
-  You can say it in one breath or pause after the name.
+  You can say it in one breath or pause after the name. No "hey" needed, and it works at any moment: while he talks, thinks or works.
+- **Slow or fast:** he waits longer when you speak slowly or stop in the middle of a sentence, and answers sooner when you speak fast.
 - **Click** the notch to talk, or click an answer to close it. **Rest the mouse** on it for the microphone, sleep and
   quick buttons. Hold the **left Ctrl key** for all of these while he is small, because:
 - He **makes way for your mouse**: the notch opens around the arrow and your click reaches what is underneath. Lists and
@@ -72,6 +83,8 @@ the time, and a ring with your battery level, Wi-Fi and its strength (the four d
 - Right Alt (dictation) and Right Ctrl (command) still work while he runs.
 - Extra things he understands: time, date, battery, "who are you", "what can you do",
   "tell me a joke", "thank you", "go to sleep", hello / how are you (he then listens again).
+- **Drag** him to any edge or corner and let go: strands reach for it and pull him over. On the left and right he becomes a standing strip; in the open he floats.
+  After 60 minutes (`home_after` in config.json) without being used he goes back to the top by himself. "Stick to the left side", "attach to the bottom right corner", "back to the top". Code: `goo.py`, test: `test_places.py`.
 - He hides while a full-screen app is up and has nothing to say. While he works, clicks pass through the notch.
 
 Settings in config.json: `wake_words`, `voice_name` (peter, anna, alan, george or windows), `voice_speed`, `voice_room` (the light room
@@ -94,6 +107,50 @@ sentences that sound like questions; anything else is shown as ignored.
 **Timers and reminders:** "set a timer for 5 minutes", "remind me in half an hour to drink water",
 "remind me at 5 pm to call Ali", "how long is left?", "cancel my timers". They survive a restart, but only
 ring while Buddy is running.
+A timer has a card: 5, 10 or 20 minutes, pause, Stop. "Show my timer", "pause the timer", "resume the timer", "add five minutes to the timer",
+"stop the timer" (your reminders stay). Afterwards the small notch keeps the countdown.
+
+**Activity:** "show my activity", "how active was I today", "what's my energy". How long the laptop was on today comes from Windows' own record
+(`powercfg`), energy is the laptop's battery. He also tells it: how long, the longest stretch, compared with your usual day, the battery. Sleep, heart rate and stress say "coming soon" until something measures them.
+
+**Cards and your mouse:** what is only to read lets the mouse through to what is behind it; buttons and rows take the click. "Close it", the Close button or
+the small x close a card (a timer goes on).
+
+**Moving signs:** no internet, downloading ("what is downloading?"), searching, sending, reading, looking at a picture. Downloads are seen from the
+unfinished files in Downloads, Desktop and Documents, so he knows how much has arrived, not how much is left.
+
+**Show him once:** say "watch me" ("watch me do the monthly report"), do the job once, then click him or say "done". Next time: "do the monthly report". Also "what jobs do you know", "show me the steps of ...", "forget the ... job".
+- He remembers **which** button in **which** program, never the place on the screen, so moved windows don't matter. Today's date in what you typed becomes the date of the day he does it.
+- He never keeps a password: for every box Windows is asked first, and if it can't say, nothing is kept and that step is yours. What you type in a terminal isn't kept either.
+- Buttons that send, delete, pay, publish and so on he points at; you press them and he goes on. What he can't find he doesn't guess: he asks you to click it. Esc, your mouse or a click on him stops him.
+- The jobs are in `jobs.json` on this laptop (with what you typed), never online. At most 80 steps. Dragging things and programs that don't tell Windows their buttons' names (some games and drawing programs) he can't repeat; those steps are yours.
+
+**Your contacts:** "learn my contacts" reads a contacts file (`.vcf` from an iPhone, `.csv` from Google) in Downloads, Desktop or Documents. After that "message Ali on WhatsApp that I'm late" opens exactly that chat in the WhatsApp app with the words typed, and he asks before sending. A name he heard wrongly is compared by sound; if it isn't clear he asks who, once. Also "what is Ali's number", "show my contacts", "forget my contacts". Kept in `contacts.json` on this laptop, never online.
+
+**Names he always mishears:** `misheard` in `mine.json`. Example: what "PLAN" sounds like, and ordinary words ("normal") that only mean it right before words like "LMS".
+
+**The open notch:** rest the mouse on him for two seconds (or hold Left Ctrl over him, or say "open the notch"). You see the song with its cover, your next
+seven days, your shelf and your newest screenshots. Pull a file out of it into a chat or a folder; a click opens it. "Show my week" also reads it out.
+The week knows your timetable, deadlines and reminders; real meetings and the Join button need the calendar link in `.env`.
+New songs, screenshots and downloads peek out for a few seconds. Switch off with `"open_notch": false`, or only the resting with `"open_on_rest": false`.
+
+**Mirror:** "show me the mirror". The camera picture stays on this laptop and is never saved.
+
+**Marked text:** mark words with the mouse and ask "what does this mean", "explain this" or any question about "the selected text". "What did I copy" works too.
+The marked words go to the same online model as your other questions, only when you ask; what looks like a password is not sent.
+
+**Bluetooth:** when something connects, the notch shows for a moment what it is (earbuds, headphones, mouse, keyboard, phone, speaker) and
+its battery, if it tells Windows. Earbuds and headphones are told apart by their name; if the name doesn't say, he asks once. "What's
+connected?", "how much battery do my earbuds have?", "these are headphones". Off: `"show_bluetooth": false`. Code: `paired.py`.
+
+**Right Ctrl:** 5 presses in 6 seconds (or 8 in 25) with nothing said: he says once that it is annoying and ignores the key until it was left alone for 20 seconds, the next time 60. His name still works. Shortcuts like Right Ctrl + C don't count.
+
+**Versions:** every update has a name and a number: "Milestone, version 3.1.0" (`versions.py`). First number: a new body; second: a new ability; third: something got better.
+"Which version are you", "show me all your versions".
+
+**What's new:** after he was changed he tells you once what is new, and only that: what you have been shown never comes back with the next news. "What's new" repeats it for a day,
+then it is "nothing new"; "what can you do now" shows the older things too (`whatsnew.py`: a new thing gets the next number).
+
 **Folders:** "open my PLAN folder" (looks on the Desktop, in Documents and Downloads).
 
 **Your screen:** "what's on my screen?", "look at my screen and explain the error". Only when you ask, he takes a
@@ -159,7 +216,7 @@ you call him. Reminders you set yourself still come.
 **Where he may click:** only in an app you named, one you point at ("click ...", "this page"), or one he opened for the task. Claude is
 never touched unless you say so.
 
-**WhatsApp:** "check my WhatsApp", "any new messages on WhatsApp". He reads the chat list from the WhatsApp window with Windows'
+**WhatsApp:** "check my WhatsApp", "any new messages on WhatsApp". He says which chats have something new, never what it says. Read from the WhatsApp window with Windows'
 own offline text reader. Nothing is opened, sent or written down. Names in Urdu letters can't be read.
 
 **Memory:** "what did I ask you yesterday", "what were my previous messages", "what does my project document say about ...".
@@ -201,6 +258,121 @@ Claude app, reads it back and sends it only when you say "yes".
 apps, sites and files, searching, playing videos, creating folders and files, VS Code, typing and key presses,
 settings, Claude sessions, and WhatsApp messages (through WhatsApp Web in Chrome, sent only after you say "yes").
 Only your words go to Groq for this. He never deletes or buys anything.
+
+## From your iPhone
+Say "Buddy, connect my phone" and point the iPhone's camera at the picture. Then press the white button on the phone and say
+what to do: it happens on the laptop, and the answer is shown and spoken on the phone. The laptop shows it too but stays silent.
+
+- **From anywhere:** needs the free Tailscale app on the laptop and the iPhone, signed in to the same account. It is a private,
+  encrypted link between your own devices; nothing is opened to the internet.
+- **Who can use it:** only a phone that has the code from the picture. "Disconnect my phone" makes a new code, so every phone is out.
+- **"Hey Siri, Ask Buddy":** the steps are in the page's settings (three dots). Private answers are never given to Siri.
+- **The laptop must be awake.** It stays awake on the charger, and sleeps after 3 minutes on battery. While it is locked he can
+  answer, but not click or type.
+- Off switch: `"phone": false` in config.json. Design rules: `remote/DESIGN.md`. Tests: `test_phone.py`.
+
+## WhatsApp: only how many, and from whom
+Every 30 minutes Buddy says how many WhatsApp messages came in and from whom ("You got 5 WhatsApp messages: 3 from Ali, 2 from Uni
+Group"). Nothing came in: he says nothing. What a message says is never read out, shown, kept or sent. "Tell me about my messages every
+hour" changes how often, "stop telling me about my messages" and "tell me about my messages" switch it. He waits while you are in a
+call, dictating, focusing or away. Counted from the notifications Windows shows, so WhatsApp must be running with its notifications on.
+
+## Two screens
+"Move Chrome to the other screen", "come to this screen", "appear on both screens", "duplicate my display". Where each screen stands
+(left, right, above, below) comes from Windows' display settings. Code: `displays.py`. Tests: `test_displays.py`, `test_both.py`.
+
+## Follows your face
+With two screens, turn your head to the other one and he comes over about a second later. "Stop following my face" turns this and
+the camera off, "follow my face" turns it on again, "which screen am I looking at?" tells you what he sees. He goes by where your head
+points, not by your eyes alone. The camera is shared, so Zoom or WhatsApp can use it at the same time. Pictures stay in memory and are
+never saved or sent. Also `follow_face` in `config.json`. Face finder: YuNet (MIT, `models/yunet`).
+
+## Tabs in Chrome, Edge and Brave
+- "Open the YouTube tab I already have open": goes to it. If there are several he shows a small numbered picture of each and asks which:
+  say "two", "the second one", words from its name, "more" or "cancel", or click one.
+- "Show my tabs", "how many YouTube tabs do I have", "next tab", "tab 3", "the last tab".
+- "Close this tab", "close the GitHub tab", "close the other tabs" (asks first), "reopen the closed tab", "undo".
+- "Search for cats on the same tab" stays in the tab you have; "no, on the same tab" afterwards moves it there.
+- Private windows are left out. Pictures stay in memory.
+
+## His humour
+Answers come first and stay true; a short dry line may follow. Jokes, hellos and thank-yous change every time. He doesn't joke when you are
+sad, in a hurry or annoyed, about health or money trouble, or when something failed.
+- "Tell me a joke", "another one", "that wasn't funny".
+- "No more jokes" / "be more serious", "fewer jokes", "be funny again". He remembers it (`humour` in config.json: 0, 1 or 2). The lines are in `humor.py`.
+
+## Everyday life
+- **Prayer times** ("prayer times", "when is Maghrib"): worked out on the laptop (18 degrees, Hanafi Asr; within a minute of published times). Told 10 minutes before (only shown) and when it is time;
+  what plays is paused for 3 minutes. "Stop prayer reminders". "I'm in Lahore" changes the city.
+- **Alarm** ("wake me at 5 every day", "cancel the alarm"): rings until you answer: any words after his name, or the card. "Five more minutes". Rings three rounds of 15 minutes.
+  The laptop must be plugged in with the lid open: on battery Windows puts it to sleep.
+- **Money** ("I spent 500 on food and 200 on petrol", "show my spending", "how much did I spend on food this week", "my budget is 5000 a week", "remove the last expense"):
+  he asks every evening at 21:30 (`money_time` in config.json). "Stop asking about money". The list is in `mine.json`.
+- **Packing** ("I'm going to Lahore tomorrow", "show my packing list", "I'm leaving"): a list to tick, with the weather of that day (open-meteo.com; only the city's position is sent. Free for non-commercial use).
+- **You** ("who am I", "when are my exams"): `mine.json`, "me". Your name and birthday are never sent to the AI.
+- **What he couldn't do** ("what couldn't you do?"): noted in `missed.json`, without messages or anything private. After a week he plans each one again with the code he has by then, drops what works,
+  writes the rest to `missed.md` and asks whether to send it to the Claude chat that builds him (`report_to` in mine.json).
+Code: `daily.py`, and `prayer.py`, `alarm.py`, `money.py`, `trip.py`, `aboutme.py`, `missed.py`.
+
+## Only your voice
+"Learn my voice" (or "only listen to me"): read the six sentences on the card, about a minute. After that he ignores what other people and videos say: it is
+not understood, not sent anywhere, and doesn't interrupt him. Very short answers ("yes") are too short to tell and are let through.
+Clicking him and the keys always work, for anyone. "Listen to everyone" switches it off, "forget my voice" deletes it, "do you know my voice" tells you.
+What is kept is `voice.json`: 256 numbers for each sentence, no recording. It is for comfort, not a lock: a good imitation or a recording of you gets through.
+Model: [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ResNet34-LM trained on VoxCeleb, CC BY 4.0, 26.5 MB, from the sherpa-onnx releases, in
+`models/speaker/` (`voiceprint.py`, `yourvoice.py`).
+
+## Where you left off
+"Continue where I left off", "open everything from last night", "open my lab work from yesterday". He opens the apps, folders, documents and browser
+tabs (at most 12) you had open and that aren't open now. Every two minutes he writes the **names** of what is open to `leftoff.json` on this laptop;
+private windows never. The address of a tab is looked up in the browser's own history when you ask, and not stored.
+"Stop remembering what I have open" deletes the file and switches it off.
+
+## Deadlines and timetable
+- "My lab is due on Friday at 5", "I have a quiz on Tuesday at 10", "what's due?", "when is my lab due?", "I finished the lab", "remove the lab deadline".
+  He reminds you three days before, the evening before, on the day, and two hours before when you gave a time.
+- "I have a class on Monday at 9", "I have classes from Monday to Friday at 8:30", "no class tomorrow", "show my timetable".
+  He tells you 15 minutes before.
+- After 12:30 at night with something on in the morning, or after 2:00, he tells you to sleep: twice a night at most. After two hours without a pause he
+  tells you to take a break (`break_after_minutes`). "Stop telling me to sleep" switches both off, "look after me" on.
+- "Remind me on Friday at 5 to call Ali" now means Friday (without a time: 9 AM).
+
+## When he mishears you
+"No, I meant show my activity": he does it, and from then on takes the wrong words for the right ones. Learned at once when the two sound alike, otherwise
+when you have corrected it twice. Numbers, opposites (up, down) and messages are never learned. "Show what I taught you", "forget that".
+Kept in `mine.json` (`learn.py`, `leftoff.py`, `duedates.py`, `more.py`).
+
+## When the internet is gone
+After 5 seconds without a connection (15 when connected but nothing comes through) he tells you, shows the Wi-Fi networks that are here, and asks which one
+you want. He does this without internet. `tell_offline` in config.json switches it off; `call_me` in memory.json is the name he uses for you.
+- "Pixel 9", "the second one", "the strongest one", or click a row.
+- "Refresh", "wait ten seconds and refresh".
+- "Wait for Pixel 9", "when Pixel 9 appears, connect to it": he looks every few seconds for three minutes and joins it.
+- "Never mind".
+He only joins networks Windows already knows the password of. For others he opens Windows' own list and you type it there (`wifi.py`, `internet.py`).
+
+## When a video or music plays
+While you two talk, every other program is turned down to 5% and comes back afterwards, so a video isn't taken for you (`lower.py`; `lower_others` in
+config.json switches it off). A program in a call is left alone. If he is stopped in the middle, the next start puts the volumes back. After he starts a
+video or song for you, he doesn't listen for a follow-up: say his name.
+
+## When another app uses the microphone
+While dictation, a call or a recording has any microphone open, he isn't there: his name, "no no no" and claps do nothing, he stops talking, and his
+eyes are closed. He is back within about a second after it is closed. Clicking him or holding his key still works, because that is you asking on purpose.
+
+## His voice
+"Change your voice" goes between Peter (male) and Anna (female). "Use the female voice", "talk like a man", "we had a female voice" pick one.
+
+## What he knows about this laptop
+Your folders and projects, your GitHub repositories, the installed apps, the hardware, and which of these is his own code. Looked up
+again every 30 minutes and kept in memory only. Only the few pieces that fit your question go to Groq with it.
+Code: `know.py`. Tests: `test_know.py`.
+
+## The colours of your video
+While a video plays in a window you can see (YouTube and other sites in a browser), the edge of the notch glows in two quiet
+colours of that video; the notch itself stays black. Paused, closed or covered: no glow. "Turn off the video colours" and "match the video colours"
+switch it. He looks at the window about once a second, very small; the picture is never saved or sent anywhere.
+Off switch: `"video_colours": false`. Code: `ambient.py`. Tests: `test_ambient.py`.
 
 ## Everything else he can do
 

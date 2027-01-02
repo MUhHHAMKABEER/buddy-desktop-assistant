@@ -10,6 +10,8 @@ import urllib.request
 import ai
 import commands
 
+# "show me my activity" said fast
+ACTIVITY = re.compile(r"^\W*(?:(?:hey|buddy|budi|okay|please)\W+)*(?:g-?\s?mail|e-?mail|jimmy|show mail|shall we|shawmy|show me am I)(?:'s)?\W+(?:my\W+|me\W+)?(?:the\W+)?activit(?:y|ies)\W*$", re.I)
 SOUNDS = re.compile(r"\b(cloud|clouds|cloth|clod|clawed|claud|claude|klaud|clot)\b", re.I)
 AS_CLOUD = re.compile(r"\b(storage|computing|compute|server|backup|upload|google|i ?cloud|one ?drive|aws|azure|hosting|"
                       r"deploy|sync|sky|rain\w*|weather|in the|to the|on the)\b", re.I)
@@ -99,8 +101,24 @@ def _close(before: str, after: str) -> bool:
     return difflib.SequenceMatcher(None, a, b).ratio() >= 0.6
 
 
+def names(text: str, misheard: dict) -> str:
+    """Names that are always heard wrongly. misheard (in mine.json): {"PLAN": {"always": ["numal", ...], "with": ["normal", ...], "next": ["lms", ...]}}:
+    "always" is nothing else; "with" is an ordinary word and only meant as the name right before one of "next"."""
+    any_of = lambda words: "|".join(r"[\s\-]+".join(map(re.escape, w.split())) for w in sorted(words, key=len, reverse=True))
+    for name, how in (misheard or {}).items():
+        if how.get("always"):
+            text = re.sub(rf"(?<!\w)(?:{any_of(how['always'])})(?!\w)", name, text, flags=re.I)
+        if how.get("with") and how.get("next"):
+            text = re.sub(rf"(?<!\w)(?:{any_of(how['with'])})(?=[\s,]+(?:{any_of(how['next'])})(?!\w))", name, text, flags=re.I)
+        text = re.sub(rf"(?<!\w){re.escape(name)}(?:[\s,.]+{re.escape(name)}(?!\w))+", name, text, flags=re.I)        # said and spelled: once
+    return text
+
+
 def fix(text: str, cfg: dict, whole: bool = False) -> str:
     """`whole`: also let the model check every word (used when the sentence is not already a clear command)."""
+    text = names(text, cfg.get("misheard", {}))
+    if ACTIVITY.match(text):
+        return "show me my activity"
     alone = ALONE.match(text)
     if alone:
         return f"{alone.group(1)}Claude{alone.group(2)}"

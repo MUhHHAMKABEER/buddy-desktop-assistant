@@ -102,9 +102,20 @@ class Screen:
     """The persistent PowerShell process that lists clickable items."""
 
     def __init__(self) -> None:
-        self.proc = None
+        self.proc, self.lock = None, threading.Lock()
 
     def look(self) -> dict:
+        with self.lock:
+            self._start()
+            return self._ask()
+
+    def ask(self, line: str) -> dict:
+        """A question about browser tabs: see uia.ps1."""
+        with self.lock:
+            self._start()
+            return self._ask(line)
+
+    def _start(self) -> None:
         if self.proc is None or self.proc.poll() is not None:
             self.proc = subprocess.Popen(
                 ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
@@ -112,13 +123,12 @@ class Screen:
                 text=True, encoding="utf-8-sig", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW)
             self._ask()          # browsers only build their item list after being asked once
             time.sleep(0.8)
-        return self._ask()
 
-    def _ask(self) -> dict:
+    def _ask(self, line: str = "") -> dict:
         watchdog = threading.Timer(25, self.proc.kill)
         watchdog.start()
         try:
-            self.proc.stdin.write("\n")
+            self.proc.stdin.write(line + "\n")
             self.proc.stdin.flush()
             return json.loads(self.proc.stdout.readline().lstrip("\ufeff"))
         finally:

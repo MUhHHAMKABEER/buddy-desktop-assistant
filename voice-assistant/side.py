@@ -16,7 +16,7 @@ import notch
 WIDE, TALL, RING, LINE, SIGN, HOLLOW, CORNER = 29, 92, 21, 2.5, 11, 16, 17
 NEAR, FAR = 80, 105                                       # comes out when the mouse is this close, goes back beyond the second
 CARD_W, CARD_TALL = 190, 124
-TRACK, GREEN, YELLOW, RED = "#2B2D33", "#22C97A", "#E9E02F", "#F0532D"
+TRACK, GREEN, YELLOW, RED = "#2B2B2B", "#22C97A", "#E9E02F", "#F0532D"
 
 
 def colour(left: float) -> str:
@@ -107,7 +107,8 @@ class SideNotch:
         at = ctypes.wintypes.POINT()
         notch.GetCursorPos(ctypes.byref(at))
         w, h = P(WIDE) + round(P(CARD_W) * self.card.x), P(TALL) + round(P(CARD_TALL - TALL) * self.card.x)
-        y = (y0 + y1 - h) // 2
+        mid = top.clear(True, h)                                    # he may be standing there himself
+        y = mid - h // 2
         away = math.hypot(max(x1 - w - at.x, 0, at.x - x1), max(y - at.y, at.y - y - h, 0))
         self.open.to = int(self.on and not top.full_screen and away < P(FAR if self.open.to else NEAR))
         inside = away == 0 and bool(self.open.to)
@@ -132,15 +133,15 @@ class SideNotch:
             self.layer.let_clicks_through(not lit)
         key = (limits, self.usage.state, round(self.card.x, 2), lit)
         shown = round(self.open.x, 3)
-        if (key, shown, x1, y0, y1) == self.painted and self.layer.shown:
+        if (key, shown, x1, mid) == self.painted and self.layer.shown:
             return
         if self.painted is None:
             self.layer.raise_top()
-        self.painted = (key, shown, x1, y0, y1)
+        self.painted = (key, shown, x1, mid)
         if key != self.key:
             self.key, self.content = key, self._draw(key)
         frame = edge.swell(self.content, self.open.x, P(HOLLOW), P(CORNER), right=True)
-        self.layer.paint(frame, x1 - frame.width, (y0 + y1 - frame.height) // 2)
+        self.layer.paint(frame, x1 - frame.width, mid - frame.height // 2)
 
     # ------------------------------------------------------------- mouse
     def _message(self, msg: int, wp: int, lp: int):

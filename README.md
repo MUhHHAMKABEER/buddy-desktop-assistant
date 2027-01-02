@@ -21,6 +21,16 @@ talk over him. It runs on an ordinary laptop with no graphics card.
 | "What's on my screen?", "what am I holding?" | Looks at the screen or through the camera, only when asked |
 | "Repeat what you said", "change your voice" | Says it again, or swaps voice |
 | "Stop", "no no no" | Stops and listens |
+| "Watch me" | Learns a boring job by watching you do it once; next time you only say its name. Passwords are never kept |
+| "Move to the other screen", "stick to the left side" | Jumps across or holds on to an edge, like a drop of black liquid |
+| "Message Ali that I'm late" | Opens that chat in WhatsApp with the words typed, and asks before sending (after "learn my contacts") |
+| "Which YouTube tabs do I have open?", "open the second one" | Shows your browser tabs with pictures and numbers |
+| "Continue where I left off" | Brings back the apps, folders and pages you had open |
+| "When is the next prayer?", "I spent 500 on lunch", "wake me at 5" | Prayer times, money, an alarm, packing lists, deadlines |
+| "Open the notch", "show my week" | The song with its cover, your next seven days, your shelf and newest screenshots. Pull a file out into any app |
+| "What does this mean?" | Explains the words you marked with the mouse, or copied |
+| "Show me the mirror", "what is connected?" | A quick look at yourself; your Bluetooth devices and their battery |
+| "What's new?", "version history" | Every update has a name and a number |
 | "Bye", "leave me alone" | Goes silent at once, until you call him |
 
 Small extras appear only when needed: volume, brightness and mute on the left edge, your Claude plan usage on the right edge,
@@ -35,18 +45,23 @@ and a circle beside the notch that takes you back to the last window.
 4. Double-click `voice-assistant\Start Buddy.cmd`.
 5. Optional: run `voice-assistant\autostart.ps1` to start him when you sign in.
 
-The natural voices are separate models that are not in this repository. Without them he uses the Windows voice. The camera
+The natural voices, the face finder (YuNet) and the model that tells your voice from others (WeSpeaker) are separate downloads that are
+not in this repository. Without them he uses the Windows voice, doesn't follow your head, and listens to everyone. Following your head
+from screen to screen keeps the camera on, so it is off here: `follow_face` in `config.json`. The camera
 name in `config.json` (`camera`) may need changing to yours.
 
-All commands and settings are in the [guide](voice-assistant/GUIDE.md), the look in [DESIGN.md](voice-assistant/DESIGN.md).
+All commands and settings are in the [guide](voice-assistant/GUIDE.md), the look in [DESIGN.md](voice-assistant/DESIGN.md),
+fonts and colours in [STYLE.md](voice-assistant/STYLE.md).
 
 ## Privacy
 
-Hearing his name, finding folders and files, reading WhatsApp and the memory database all stay on your PC. With a Groq key:
+Hearing his name, finding folders and files, your contacts, the jobs he learned, your voice, camera pictures for following your head, and
+the memory database, and the mirror all stay on your PC. WhatsApp messages are only counted, never read out. With a Groq key:
 
 - **Commands** send their recording, their words, and the names of your open windows and Claude sessions. Private windows are left out.
 - **Questions** also send the last few questions and answers, and the few best matches from his memory.
 - **"What's going on", "what's on my screen", "check my latest screenshot" and the camera** send one picture, only when you ask.
+- **Questions about marked or copied text** send those words, only when you ask; what looks like a password is not sent.
 - **Cursor tasks** send the task, the open apps and the names of the buttons in the active window.
 
 He clicks only in an app you named, pointed at, or that he opened for the task. Cursor tasks stop on **Esc** or when you move the
@@ -55,5 +70,6 @@ guarantee: watch him while he works.
 
 ## Built with
 
-[faster-whisper](https://github.com/SYSTRAN/faster-whisper), [Vosk](https://alphacephei.com/vosk/), Pillow, Win32 and Groq. The
+[faster-whisper](https://github.com/SYSTRAN/faster-whisper), [Vosk](https://alphacephei.com/vosk/), Pillow, Win32 and Groq. Optional models:
+[YuNet](https://github.com/opencv/opencv_zoo) (MIT) and [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ResNet34-LM (CC BY 4.0). The
 earlier desktop figure is still in `robot-character`.

@@ -68,7 +68,7 @@ def tidy(text: str, snippets: dict | None = None, words: list | None = None) -> 
 
 
 def despell(text: str) -> str:
-    """A name said and then spelled is one name: 'named plan, n-uml' -> 'named plan'. The spelling wins."""
+    """A name said and then spelled is one name: 'named plan, p-lan' -> 'named plan'. The spelling wins."""
     squash = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
 
     def fix(m: re.Match) -> str:

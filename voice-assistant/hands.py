@@ -29,10 +29,10 @@ class Hands:
         x, y = self.mouse.position
         return abs(x - self.left_at[0]) + abs(y - self.left_at[1]) > 40
 
-    def click(self, x: int, y: int) -> None:
+    def click(self, x: int, y: int, how: str = "left") -> None:
         self.mouse.position = (x, y)
         time.sleep(0.1)
-        self.mouse.click(Button.left)
+        self.mouse.click(Button.right if how == "right" else Button.left, 2 if how == "double" else 1)
         self.left_at = self.mouse.position
 
     def type(self, text: str) -> None:

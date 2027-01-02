@@ -31,6 +31,8 @@ from collections import deque
 from datetime import datetime
 from pathlib import Path
 
+os.environ.setdefault("CT2_USE_MKL", "0")                   # the offline speech model: 150 MB instead of 1,060, just as fast
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")          # numpy would set aside 230 MB for threads he never needs
 import numpy as np
 
 import actions
@@ -43,25 +45,48 @@ import watch
 import whatsapp
 import camera
 import commands
+import displays
+import duedates
+import ear
 import extras
+import facts as known
 import files
+import follow
+import know
+import internet
 import leave
+import more
+import lower
+import ambient
+import messages
+import phone
 import pages
+import paired
+import picked
 import places
 import hearing
+import home
+import humor
 import notch
+import pace
 import planner
 import recall
 import power
 import windows
 import reminders
 import screen
+import tabs
+import yourvoice
+import contacts
+import daily
+import showme
 import tts
 import writing
 from assistant import LOG, TARGET_RATE, Assistant, log, single_instance, HALLUCINATIONS
 from extras import Extras
 from hands import Hands
 from paster import paste_text
+from phone import Phone
 from sound import Bars, sd
 
 HERE = Path(__file__).resolve().parent
@@ -157,25 +182,12 @@ USAGE = re.compile(r"(?=.*\b(?:claude|cloud|claud|claw|claws|clod|clawed|klaud|c
                    r"(?!.*\b(?:battery|data|disk|storage|cpu|memory|ram|speed|screen|groq)\b)", re.I)
 WHATSAPP = re.compile(r"(?=.*\bwhats ?app\b)(?=.*\b(?:messages?|msgs?|chats?|check|new|unread|recent|latest|texted|said|says|read|see|anyone|who|any)\b)", re.I)
 
-# nobody ends a request with these, so a pause after them is only a pause
-UNFINISHED = re.compile(r"\b(?:the|a|an|to|and|or|but|of|for|from|with|my|your|his|her|their|our|that|which|because|if|when|then|also|"
-                        r"into|called|named|saying|about|is|are|was|he|she|they|we|i|put|tell|send|ask|uh|um|like|so|what|what's|whats|who|who's|how|why|where|where's|can|could|please)$")
-
-
 # ------------------------------------------------------------------ replies
-
-JOKES = [
-    "I tried to start a band with my printer, but it kept jamming.",
-    "I'd tell you a UDP joke, but you might not get it.",
-    "I'm reading a book on anti-gravity. I can't put it down.",
-    "There are ten kinds of people: those who understand binary, and those who don't.",
-]
-
 
 FEELINGS = [                                  # what you said -> how he feels about it
     ("love", r"\b(?:i love you|love you|thank you|thanks|good job|well done|you(?:'re| are) (?:the best|great|amazing|awesome))\b"),
     ("shy", r"\byou(?:'re| are) (?:so )?(?:cute|sweet|adorable|handsome|pretty)\b"),
-    ("sad", r"\b(?:you(?:'re| are) (?:so )?(?:stupid|useless|bad|dumb|slow|annoying)|i hate you|i(?:'m| am) (?:sad|tired|upset|stressed))\b"),
+    ("sad", r"\b(?:you(?:'re| are) (?:so )?(?:stupid|useless|bad|dumb|slow|annoying)|i hate you|i(?:'m| am) (?:sad|tired|upset|stressed)|i failed|passed away|broke up with me|i lost my|i feel (?:sad|bad|alone|lonely|terrible))\b"),
     ("laugh", r"\b(?:ha ha|haha|hehe|lol|joke|make me laugh|funny)\b"),
     ("surprised", r"\b(?:wow|oh my god|guess what|you won't believe|no way)\b"),
 ]
@@ -191,6 +203,30 @@ def feeling(said: str | None, reply: str, mood: str) -> str:
 VERBS = (r"(?:open|launch|start|search|google|find|look up|play|watch|click|double click|type|write|change|set|turn|"
          r"keep|create|make|close|take|mute|unmute|switch|go to|show|lock|pause|scroll|select|press|send|read|check|"
          r"remind|new tab|volume)\b")
+
+
+# how a request to him begins, also the ones he has no feature for
+REQUEST = (VERBS[:-3] + r"|move|bring|put|drag|shift|extend|duplicate|mirror|use|start|stop|add|remove|rename|copy|paste|save|run|install|connect|disconnect|restart|shut down|make|get|give|tell|call|message|"
+           r"download|upload|print|scan|translate|summari[sz]e|explain|hide|appear|come|go|increase|decrease|raise|lower|enable|disable|snap|minimi[sz]e|maximi[sz]e|arrange|sort|zoom|refresh|reload|skip|next|previous)\b")
+
+
+# "No, I'm saying you to change your voice", "I told you to open Chrome": what you want is the rest
+AGAIN = re.compile(r"^\W*(?:(?:no+|hey|buddy|bro|yes|but|and|so|listen|look)[\s,.!]+)*(?:"
+                   r"i(?:'m| am| was|'ve been| have been)? (?:just |only |already )?(?:say(?:ing)?|said|tell(?:ing)?|told|ask(?:ing|ed)?|want(?:ed|ing)?|need(?:ed)?)(?: to)? you (?:to|should|can|must|for|that you(?: should)?)|"
+                   r"i (?:just |only |already )?(?:said|meant|mean|say)(?: to| that| you)?|what i (?:said|meant|want(?:ed)?) (?:is|was)(?: to| for you to)?)[\s,:]+(?=\S)", re.I)
+# said twice, these undo themselves: the second time he only heard you repeat it
+FLIPS = re.compile(r"(?:can you |could you |i want you to )?(?:(?:change|switch|swap|toggle)\b.{0,24}\bvoices?|(?:pause|play|resume|mute|unmute)(?: (?:it|this|that|the |my )?(?:video|music|song|sound)?)?|"
+                   r"(?:move|go|come|switch|jump|send|put|shift|take|bring)\b.{0,40}\b(?:other|another|next|second) (?:screen|monitor|display))")
+
+
+PATIENCE = 2.0                                               # seconds he waits for the online speech service before he also starts his own
+
+
+def asked_again(text: str) -> str:
+    """The request inside "no, I said ...", or the sentence as it was."""
+    m = AGAIN.match(text)
+    rest = text[m.end():].strip() if m else ""
+    return rest if rest and re.match(REQUEST, commands.normalize(rest)) else text
 
 
 def split_steps(t: str, cfg: dict) -> tuple[str, str] | None:
@@ -273,6 +309,7 @@ def friendly(action: commands.Action, ok: bool) -> str:
 
 
 # words the name-listener often hears instead of "buddy"; accepted only after "hey/hi/ok" or said on their own
+NOISE = ("the", "huh", "a", "ah", "oh")                      # what the recogniser makes of a cough
 SOUNDS_LIKE = r"(?:body|bodie|birdie|buddha|bunny|bobby)"
 
 
@@ -280,7 +317,7 @@ def wants_stop(text: str) -> bool:
     return bool(re.search(r"\bno\W+no\b|\bstop\W+stop\b|\bwait\W+wait\b|\bbuddy\W+(?:stop|wait)\b", text))
 
 
-def talking_over(heard: str, saying: str, answering: bool = False) -> bool:
+def talking_over(heard: str, saying: str, answering: bool = False, numbers: bool = False) -> bool:
     """Real words that are not his own coming back through the speakers. One word is enough to answer his question."""
     his = re.findall(r"[a-z']+", saying)
     words = [w for w in heard.split() if w not in ("the", "huh", "a", "ah", "oh", "uh", "um", "hm")]
@@ -288,15 +325,34 @@ def talking_over(heard: str, saying: str, answering: bool = False) -> bool:
     yours = [w for w in words if not any(like(w, h) for h in set(his))]
     # his sentence badly heard still runs along his words; yours may use one of them but in another order
     runs = any(all(like(w, h) for w, h in zip(words, his[n:])) for n in range(len(his)) if len(his) - n >= len(words))
-    return len(yours) >= 2 or len(words) >= 3 and len(yours) >= 1 and not runs or answering and any(w in ("yes", "yeah", "yep", "no", "nope", "sure", "okay", "cancel") for w in yours)
+    if not answering and his_own(" ".join(words), " ".join(his)):
+        return False
+    return len(yours) >= 2 or len(words) >= 3 and len(yours) >= 1 and not runs or answering and any(w in ("yes", "yeah", "yep", "no", "nope", "sure", "okay", "cancel") or numbers and w in tabs._SURE for w in yours)
 
 
-def heard_name(text: str, wake_words: list[str]) -> bool:
-    words = text.split()
-    if any(w in words for w in wake_words):
-        return True
-    return bool(re.search(r"\b(?:hey|hi|ok|okay)\s+" + SOUNDS_LIKE + r"\b", text)
-                or re.fullmatch(SOUNDS_LIKE, text.strip()))
+def his_own(heard: str, saying: str) -> bool:
+    """Close, as a whole, to some part of what he is saying: his own voice from the speakers, badly heard."""
+    words, his = heard.split(), saying.split()
+    if len(words) < 3 or not his:
+        return False
+    for long in range(max(2, len(words) - 2), len(words) + 3):
+        for n in range(max(1, len(his) - long + 1)):
+            if difflib.SequenceMatcher(None, heard, " ".join(his[n:n + long]), autojunk=False).ratio() >= 0.66:
+                return True
+    return False
+
+
+_ABOUT_BUDDY = re.compile(r"\b(?:move|bring|put|take|send|get|drag|shift|push|pull|open|close|start|restart|stop|quit|show|hide|make|made|about|is|was|with|for|to|of|the|my|your|our|this|that|on|in|and|or|"
+                          r"from|by|named|called|tell|ask|call|does|can|will|should|has|like|than)\W+$", re.I)
+
+
+def after_name(text: str) -> str:
+    """"Get a drop of it. Buddy, repeat that": what matters comes after the name. But "move Buddy to that screen" is one sentence."""
+    start = 0
+    for m in re.finditer(r"\bbuddy\b\W+(?=\w+\W+\w+)", text, flags=re.I):
+        if not _ABOUT_BUDDY.search(text[:m.start()]):
+            start = m.end()
+    return text[start:]
 
 
 # ------------------------------------------------------------------ the buddy
@@ -306,7 +362,18 @@ def before_all(before: list, text: str, question: str) -> list:
     return [(*x, time.time()) for x in before] + [(text, question, time.time())]
 
 
-class Buddy(Extras, Assistant):
+QUESTION = re.compile(r"^(?:and |so |but |do you know |tell me |can you tell me )*(?:what|who|whose|when|where|which|why|how|is|are|was|were|does|did|do|will|has|have|should|am)\b"
+                      )
+# things only somebody with a body or a heart does: talk, not a job for the computer
+TALK = re.compile(r"^(?:and |so |but )*(?:are you (?:(?:even|really|actually|a|an|the) )*(?:smarter|better|faster|cooler|funnier|stronger|older|real|alive|human|robot|person|ghost|single|married|happy|okay|tired|bored|lonely|jealous|hungry|scared|ai|chat ?gpt|siri|alexa|jarvis|man|woman|boy|girl)\b"
+                  r"|what do you (?:really )?think (?:of|about) (?:me|yourself|siri|alexa|chat ?gpt|humans|people)\b|(?:how old are|where (?:do you live|are you from)|when(?:'s| is) your birthday|who(?:'s| is) your (?:best )?(?:friend|girlfriend|boyfriend|father|dad|mother|mom))\b)|"
+                  r"^(?:and |so |but )*(?:can|could|would|do|don't) (?:you|robots?) (?:(?:even|ever|actually|really|also|please) )*(?:rather|dance|sing|drive|swim|run|walk|jump|fly|cook|eat|drink|sleep|dream|laugh|cry|smell|taste|feel|love|like|hate|fight|"
+                  r"marry|date|get (?:tired|bored|angry|jealous|hungry|scared|lonely)|have (?:feelings|friends|a (?:girlfriend|boyfriend|family|body|heart|soul|favou?rite\b.*))|beat me|be my friend|rap|whistle|wink|juggle|play (?:football|cricket|sports?)|think (?:for yourself|about me))\b(?! (?:chrome|youtube|spotify|this|that|the|my|it|a command|a program)\b)", re.I)
+
+
+class Buddy(Phone, showme.Show, paired.Paired, home.AtHome, picked.Picked, contacts.People, daily.Daily, yourvoice.YourVoice, more.More, internet.Internet, tabs.TabWork, Extras, Assistant):
+    together = had_sheet = 0.0
+    mic_elsewhere = cap_by_hand = False                    # another app has the microphone; you clicked him or pressed the key
     """Assistant + wake word + the notch + talking + the features in extras.py."""
 
     def __init__(self, cfg: dict) -> None:  # noqa: D401 - models load later, in boot()
@@ -318,6 +385,7 @@ class Buddy(Extras, Assistant):
         self.hushed = False                                    # you sent him away: not a word until you call him
         self.did: deque = deque(maxlen=3)                      # (when, what you said, what he did), so corrections make sense
         self.greeting = False                                  # his "good morning" after starting, which you may talk through
+        self.flip = None                                       # (a request that undoes itself the second time, when)
         self.last_said, self.talked = None, None              # his last answer; (when, what you asked)
         self.leak = 0.0                                        # how often the microphone hears his own voice
         try:
@@ -343,23 +411,30 @@ class Buddy(Extras, Assistant):
         self.pending, self.undos, self.confidence = None, [], 0.0
         self.last_audio = None
         self.agent = None
+        self.lower = lower.Lower(log)
         try:                                     # what was said last, kept across restarts
             self.mem = json.loads(MEMORY.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             self.mem = {}
+        if isinstance(self.mem.get("humour"), int):
+            self.cfg["humour"] = self.mem["humour"]
         apps = ", ".join(dict.fromkeys(list(cfg.get("sites", {})) + list(cfg.get("apps", {}))))
-        self.prompt = (f"Voice commands for Buddy: open, search, Chrome, YouTube, MrBeast, video, downloads folder, camera, what am I holding, Claude app, Claude session, cloud storage, set a timer, remind me, create a folder named, play, volume, screenshot, battery, time, "
+        self.prompt = (f"Voice commands for Buddy: open, search, Chrome, YouTube, MrBeast, video, downloads folder, camera, what am I holding, Claude app, Claude session, cloud storage, set a timer, remind me, create a folder named, show me my activity, heart rate, show my timer, what's new, play, volume, screenshot, battery, time, "
                        f"{apps}.")
         self.cap: list[np.ndarray] | None = None   # audio captured after waking
         self.cap_t0 = 0.0
         self.cap_speech = False
         self.cap_last_loud = 0.0
         self.mic_q: queue.Queue = queue.Queue()
-        self.aware = aware.Aware(log, self.laptop_now)
+        self.follow = follow.Follow(self, self.cfg, phone.locked, log)
+        self.know = know.Know(log)                         # your folders, projects, repositories, apps, the laptop, and himself
+        self.aware = aware.Aware(log, self.laptop_now, self.know.about_title)
         self.ui = notch.NotchWindow(self, cfg, battery_state, log)
         self.bars, self.hearing = (0.0,) * 4, Bars()       # your voice, for the sound bars
-        self.cap_words, self.cap_words_at = "", 0.0
+        self.cap_words, self.cap_words_at, self.pace = "", 0.0, pace.Pace()
+        self.cut, self.over_text = None, ""                # the request just ended, in case you go on
         self.taps, self.claps = (0, 0.0), []
+        self.presses, self.key_off, self.scolded = [], 0.0, (0.0, 0)        # Right Ctrl: when it was pressed, ignored until, last told off
         self.start_extras()
         self.voice = tts.Voice(dict(cfg, voice_name=self.mine["look"].get("voice") or cfg.get("voice_name", "peter")),
                                lambda: self.ui.set(talking=True), self._speech_done, log)
@@ -378,6 +453,7 @@ class Buddy(Extras, Assistant):
             self.rec = KaldiRecognizer(self.vosk, TARGET_RATE)
             # a second listener for while he is busy (full vocabulary: a tiny word list hears "no no" everywhere)
             self.stopper = KaldiRecognizer(self.vosk, TARGET_RATE)
+            self.ear = ear.Ear(self.vosk, TARGET_RATE, self.wake_words)       # his name, always
             threading.Thread(target=self.worker, daemon=True).start()
             from pynput import keyboard
             self.listener = keyboard.Listener(win32_event_filter=self.win32_filter)
@@ -388,7 +464,11 @@ class Buddy(Extras, Assistant):
             self.mic_open.wait(60)
             self.state = "idle"
             threading.Thread(target=self.wake_loop, daemon=True).start()
+            threading.Thread(target=self.lower.run, args=(self.talking_together, lambda: set(self.desk.state.get("mic") or [])), daemon=True).start()
             threading.Thread(target=self.timer_loop, daemon=True).start()
+            self.start_phone()
+            messages.Messages(self, self.cfg, phone.locked, log).start()
+            self.follow.start()
             log(f"Buddy ready, {running_for():.1f}s after he was started. Say 'Buddy', click him, or hold Right Alt / Right Ctrl.")
             threading.Thread(target=self.greet, daemon=True).start()
             self.load_models()
@@ -527,16 +607,16 @@ class Buddy(Extras, Assistant):
         self.mic.start()
 
     def wake_loop(self) -> None:
-        """Listen for the name. Vosk is only fed while there is sound, so silence costs ~nothing."""
-        preroll: deque = deque(maxlen=16)   # 0.8 s of the most recent audio
-        gate_open_until = 0.0
-        blocks_since_partial = 0
-        utt: list = []                      # the whole current utterance (so "Buddy, open X" keeps the X)
+        """Hears everything first: his name (always, whatever he is doing), your request, "stop"."""
         levels: deque = deque(maxlen=200)   # last 10 s of loudness, to learn the room's noise level
         gate = self.gate
         stat_t, stat_n, stat_open = time.time(), 0, 0
         while True:
-            now, a = self.mic_q.get()         # when it was said, even if the laptop is busy and we are behind
+            try:
+                now, a = self.mic_q.get(timeout=5)      # when it was said, even if the laptop is busy and we are behind
+            except queue.Empty:
+                self.mic_again()
+                continue
             if self.tape:
                 self.tape_block(a)
             rms = float(np.sqrt(np.mean(a * a))) if len(a) else 0.0
@@ -544,57 +624,116 @@ class Buddy(Extras, Assistant):
             if len(levels) == levels.maxlen and stat_n % 20 == 0:   # adapt once a second
                 gate = min(self.gate_max, max(self.gate, float(np.percentile(levels, 40)) * 2.5))
             loud = rms > gate
-            stat_n += 1
+            if self.desk.mic_taken() != self.mic_elsewhere:
+                self.mic_given(not self.mic_elsewhere)
+            stat_n, stat_open = stat_n + 1, stat_open + (rms > ear.QUIET)
             if now - stat_t > 300:
-                log(f"Name listener busy {100 * stat_open / max(1, stat_n):.0f}% of the last 5 min "
-                    f"(threshold {gate:.4f})")
+                log(f"Sound in the room {100 * stat_open / max(1, stat_n):.0f}% of the last 5 min (threshold {gate:.4f})")
                 stat_t, stat_n, stat_open = now, 0, 0
 
             if self.cap is not None or self.state == "hotkey":
                 self.bars = self.hearing.of(a, TARGET_RATE, 0.6 * gate)
             elif any(self.bars):
                 self.bars = (0.0,) * 4
+            if self.mic_elsewhere and not (self.cap is not None and self.cap_by_hand):      # another app listens to you: he hears nothing
+                continue
+            call = self.ear.hear(a, now)
             if self.cap is not None:          # capturing a task after waking
                 self.capture_block(a, now, loud)
-                preroll.append(a)
                 continue
-            preroll.append(a)
+            if call and self.called(call, now):
+                continue
             if self.state in ("reply", "agent", "think"):        # busy: listen only for "no no no" / "stop stop"
                 self.listen_for_stop(a, now, loud)
+                self.went_on(a, now, loud)
                 continue
             if self.state not in ("sleep", "idle") or self.voice.busy() and not self.greeting:
                 continue
             if self.clap and self.clapped(a, now):
                 log("Two claps heard")
                 self.start_capture()
-                continue
-            if loud:
-                if now > gate_open_until:     # gate opening: give vosk the lead-in too
-                    self.rec.Reset()
-                    utt = list(preroll)[:-1]
-                    for b in utt:
-                        self.rec.AcceptWaveform((b * 32767).astype(np.int16).tobytes())
-                gate_open_until = now + 1.2
-            if now > gate_open_until:
-                continue
-            stat_open += 1
-            utt.append(a)
-            del utt[:-160]                    # keep at most 8 s
-            if self.rec.AcceptWaveform((a * 32767).astype(np.int16).tobytes()):
-                text = json.loads(self.rec.Result()).get("text", "")
-            else:
-                blocks_since_partial += 1
-                if blocks_since_partial < 4:
-                    continue
-                blocks_since_partial = 0
-                text = json.loads(self.rec.PartialResult()).get("partial", "")
-            if heard_name(text, self.wake_words):
-                self.rec.Reset()
-                log("Wake word heard")
-                if self.voice.busy():                         # called in the middle of his "good morning"
-                    self.voice.hush()
-                self.start_capture(utt, at=now)
-                utt = []
+
+    def mic_given(self, away: bool) -> None:
+        """Another app opened the microphone (dictation, a call, a recording), or the last one closed it. Until then he isn't there."""
+        self.mic_elsewhere = away
+        log("Another app uses the microphone: not listening" if away else "The microphone is free: listening for his name again")
+        if not away:
+            self.ear.fresh()                                   # nothing of before counts
+            if self.state == "idle":
+                self.ui.set(mood="awake")
+            return
+        self.cut, self.claps = None, []
+        if self.cap is not None and not self.cap_by_hand or self.state == "reply" or self.voice.busy():
+            self.dismiss()                                     # he stops listening, and stops talking into it
+        if self.state == "idle":
+            self.ui.set(mood="sleep")
+
+    def called(self, call, now: float) -> bool:
+        """His name was said. True when he listens now."""
+        if self.state not in ("idle", "sleep", "reply", "think", "agent"):
+            return False
+        talking = self.voice.busy()
+        if talking and any(re.search(rf"\b{re.escape(w)}\b", self.saying) for w in self.wake_words):
+            return False                                       # he is saying it himself
+        if self.desk.mic_taken():                              # said to another app
+            return False
+        was = self.state
+        log("Wake word heard" + (f" while he was {'talking' if talking or was == 'reply' else 'busy'}" if was in ("reply", "think", "agent") or talking else ""))
+        if was in ("reply", "think", "agent") or talking:      # whatever he was saying or doing ends here
+            self.turn += 1
+            if self.say_timer:
+                self.say_timer.cancel()
+            self.voice.hush()
+            self.stop_task()
+            self.follow_up = self.sleep_after = self.keep = False
+            self.ui.set(talking=False, pointer=None)
+        kept = [b for t, b, _ in self.ear.recent if t > call.start - 0.25]
+        after = [b for t, b, _ in self.ear.recent if t > call.end]
+        self.start_capture(kept, at=now, after=after)
+        return True
+
+    def went_on(self, a: np.ndarray, now: float, loud: bool) -> None:
+        """You were only thinking: what you say right after the end still belongs to the same request."""
+        if not self.cut:
+            return
+        at, audio, words, by_name, following, was = self.cut
+        if self.state != "think" or self.turn != was or now - at > 1.8:
+            self.cut = None
+            return
+        audio.append(a)
+        new = [w for w in self.over_text.split() if w not in NOISE]
+        if not new or not loud and now - self.over_loud > 0.5:
+            return
+        self.cut = None
+        log("You went on talking: still listening")
+        self.turn += 1                                         # what was understood so far is thrown away
+        gap = now - at
+        self.start_capture(audio, follow=following, at=now, silent=True)
+        self.cap_by_name = by_name
+        self.cap_speech, self.cap_words, self.cap_words_at = True, f"{words} {self.over_text}", now
+        self.cap_before, self.pace.gap = self.cap_words, gap + 0.6
+        self.pace.heard(self.cap_words, now)
+
+    def mic_again(self) -> None:
+        """No sound at all for seconds: the laptop slept, or the microphone was unplugged. Open it again."""
+        if os.environ.get("BUDDY_TEST_WAV") or not self.mic_open.is_set() or self.recorder_busy():
+            return
+        try:
+            if getattr(self, "mic", None) is not None:
+                self.mic.close()
+        except Exception:
+            pass
+        try:
+            if not self.voice.busy():
+                sd._terminate()
+                sd._initialize()
+            self.start_mic()
+            log("The microphone had gone silent: opened it again")
+        except Exception as e:
+            log(f"Microphone is away: {type(e).__name__}")
+
+    def recorder_busy(self) -> bool:
+        return self.state == "hotkey"
 
     def clapped(self, a: np.ndarray, now: float) -> bool:
         """Exactly two sharp, loud knocks 0.15 to 0.7 s apart, with quiet before, between and after them."""
@@ -626,6 +765,7 @@ class Buddy(Extras, Assistant):
             text = json.loads(self.stopper.Result()).get("text", "")
         else:
             text = json.loads(self.stopper.PartialResult()).get("partial", "")
+        self.over_text = text
         one = re.fullmatch(r"(?:(?:hey|buddy|okay|no|please|just) )*(?:stop|wait|hold on|cancel)"
                            r"(?: (?:it|that|now|please|talking|buddy|there))*", text.strip()) and self.over_from and now - self.over_loud < 1.2 \
             and not re.search(r"\b(?:stop|wait|hold on|cancel)\b", self.saying)
@@ -636,7 +776,7 @@ class Buddy(Extras, Assistant):
         elif one or wants_stop(text) and not wants_stop(self.saying):     # not his own voice saying it
             self.stopper.Reset()
             self.interrupt()
-        elif self.state == "reply" and self.over_from and now - self.over_loud < 0.9 and talking_over(text, self.saying, bool(self.pending or self.expect)) \
+        elif self.state == "reply" and self.over_from and now - self.over_loud < 0.9 and talking_over(text, self.saying, bool(self.pending or self.expect or self.options), bool(self.options)) \
                 and (self.leak < 0.3 or self.voice_of_yours(text)):
             self.stopper.Reset()
             self.give_way([b for t, b in self.over if t > self.over_from - 0.4], text)
@@ -660,6 +800,9 @@ class Buddy(Extras, Assistant):
         if self.desk.mic_taken() or self.announcing and not self.pending:      # you are dictating, in a call, or busy with someone: not for him
             log("You are talking somewhere else: quiet")
             self.dismiss()
+            return
+        if self.not_over_him(said):
+            self.over_from = 0.0
             return
         log("You talked over him: listening")
         self.turn += 1
@@ -687,22 +830,31 @@ class Buddy(Extras, Assistant):
         self.start_capture()
         self.ui.set(bubble="Okay, stopping. I'm listening.")
 
-    def start_capture(self, lead_in: list | None = None, follow: bool = False, at: float | None = None) -> None:
+    def start_capture(self, lead_in: list | None = None, follow: bool = False, at: float | None = None,
+                      after: list | None = None, silent: bool = False, by_hand: bool = False) -> None:
+        """`lead_in`: sound that already belongs to the request. `after`: the part of it that came after his name."""
+        self.cut = None
         if not follow:
             self.hushed = False                  # you called him
         self.following = follow                  # listening for the next question, no name needed
-        self.cap_by_name = bool(lead_in)
+        self.cap_by_name, self.cap_by_hand = bool(lead_in), by_hand
         self.cap_t0, self.chirp_until = at or time.time(), time.time() + 0.35
         self.cap_speech = False
         self.cap_last_loud = self.cap_t0
         self.cap_peak = 0.0
         self.cap_words, self.cap_words_at = "", self.cap_t0
+        self.cap_before, self.cap_after = "", list(after or [])
+        self.pace = pace.Pace(float(self.cfg.get("end_silence", 0.8)))
         self.cap_fresh = True
         self.cap = list(lead_in or [])              # last: from here on the microphone loop fills it
         if not follow:
+            if getattr(self.ui, "sheet", None):
+                self.had_sheet = time.time()     # "Buddy, close it" means the card that was there
             self.ui.set(sheet=None)
         self.state = "listen"
-        if follow:
+        if silent:
+            self.ui.set(mood="listen", bubble="I'm listening...")
+        elif follow:
             if not self.strays and not lead_in:
                 self.sfx.play("listen")
             last = self.mem.get("heard")
@@ -727,27 +879,38 @@ class Buddy(Extras, Assistant):
         if self.cap_fresh:
             self.cap_fresh = False
             self.rec.Reset()
+            for b in self.cap_after:                           # "Buddy, open Chrome" in one breath: these words count too
+                self.rec.AcceptWaveform((b * 32767).astype(np.int16).tobytes())
         done = self.rec.AcceptWaveform(pcm)
         words = json.loads(self.rec.Result()).get("text", "") if done else json.loads(self.rec.PartialResult()).get("partial", "")
-        if (after_chirp or self.cap_by_name) and words and words not in ("the", "huh", "a", "ah", "oh") and words != self.cap_words:
-            self.cap_words, self.cap_words_at = words, now
+        if (after_chirp or self.cap_by_name) and words and words not in NOISE:
+            words = f"{self.cap_before} {words}".strip()
+            if words != self.cap_words:
+                self.cap_words, self.cap_words_at = words, now
+                self.pace.heard(words, now)
+        if done and words and words not in NOISE:             # a pause: the recogniser starts a new line, the request goes on
+            self.cap_before = self.cap_words
         long = bool(self.expect and self.expect[2])           # answering an interview question takes longer
-        pause, limit = (2.2, 90) if long else (float(self.cfg.get("end_silence", 0.8)), 15)
-        quiet = now - self.cap_last_loud > pause
-        if quiet and self.cap_words and UNFINISHED.search(self.cap_words) and now - self.cap_last_loud < 2.6:
-            quiet = False                                      # "tell him to put the...": you are still thinking
+        pause, limit = (2.2, 90) if long else (self.pace.patience(), 30 if self.pace.slow() else 18)
+        # soft voices stay under the room's noise: a new word counts as speaking too
+        quiet = now - max(self.cap_last_loud, self.cap_words_at - pace.LAG if self.cap_words else 0) > pause
         finished = quiet and self.cap_words and (self.cap_speech or self.cap_by_name)
-        same_breath = quiet and self.cap_by_name and not self.cap_words and now - self.cap_t0 > 2.0      # "Buddy, open X"
-        if finished or same_breath or self.cap_words and now - self.cap_t0 > limit:
+        mumbled = quiet and self.cap_by_name and not self.cap_words and self.cap_speech and now - self.cap_t0 > 2.0      # no English word in it
+        if finished or mumbled or self.cap_words and now - self.cap_t0 > limit:
             if leave.wants_quiet(self.cap_words) and not (self.expect and self.expect[2]):
                 self.leave_you_alone(self.cap_words)
                 return
-            audio, self.cap = np.concatenate(self.cap), None
+            said, self.cap = self.cap, None
+            self.cut = (now, said, self.cap_words, self.cap_by_name, self.following, self.turn)
+            audio = np.concatenate(said)
+            self.stopper.Reset()
+            self.over_at, self.over_text, self.over_from = now, "", 0.0
             self.state = "think"
+            self.by_hand, self.by_name = self.cap_by_hand, self.cap_by_name
             self.jobs.put(("task", None, audio))
         elif now - self.cap_words_at > self.listen_seconds:
             self.cap = None
-            self.keep, self.expect = False, None
+            self.keep, self.expect, self.enrolling = False, None, None
             log(f"Nothing said for {self.listen_seconds:.0f} seconds, stopped listening")
             self.rest()
 
@@ -755,6 +918,8 @@ class Buddy(Extras, Assistant):
     def worker(self) -> None:
         while True:
             kind, vk, payload = self.jobs.get()
+            if kind not in ("phone", "call") and self.turn == self.phone_turn:      # you are at the laptop now: answers are spoken here
+                self.turn += 1
             self.local.turn = self.turn
             try:
                 if kind == "click":                      # a button on the notch
@@ -762,12 +927,14 @@ class Buddy(Extras, Assistant):
                     self.voice.stop()
                     self.think()
                     self.task(payload)
+                elif kind == "phone":                    # said or typed on your iPhone
+                    self.phone_request(payload)
                 elif kind == "call":                     # a row on a list, a dropped file, a circled area
                     payload()
                 elif kind == "keep":                     # Right Ctrl tapped twice
                     self.keep = True
                     if self.state in ("idle", "sleep"):
-                        self.start_capture()
+                        self.start_capture(by_hand=True)
                 elif kind == "start":                    # push-to-talk key down
                     self.state, self.hushed = "hotkey", False
                     self.following = False
@@ -788,9 +955,13 @@ class Buddy(Extras, Assistant):
                     else:
                         self.task(self.transcribe(audio, "command"))
                 elif kind == "task":                     # spoken after the wake word
+                    if self.someone_else(payload):
+                        continue
                     self.think()
                     started = time.time()
                     text = self.transcribe(payload, "command")
+                    if self.turn != self.local.turn:         # you went on talking, or called him again
+                        continue
                     log(f"Listened {len(payload) / 16000:.1f}s, understood in {time.time() - started:.1f}s")
                     self.task(text)
             except Exception as e:
@@ -817,16 +988,28 @@ class Buddy(Extras, Assistant):
         self.reply(f"Typed {n} word{'s' if n != 1 else ''}.", mood="happy", then_sleep=True, speak=False)
 
     # ----------------------------------------------------------- timers and reminders
+    @staticmethod
+    def is_request(text: str) -> bool:
+        return re.match(REQUEST, commands.normalize(text)) is not None
+
     def reminder_request(self, t: str) -> bool:
         pending = self.mem.get("timers", [])
         now = datetime.now()
-        if re.search(r"\b(?:cancel|stop|delete|clear|remove)\b.*\b(?:timer|reminder|alarm)s?\b", t):
-            self.remember(timers=[])
+        if re.search(r"\b(?:cancel|stop|delete|clear|remove|end)\b.*\b(?:timer|reminder|alarm)s?\b", t):
+            if re.search(r"\btimer\b", t) and self.timer_now():     # one timer: your reminders stay
+                self.timer_stop()
+                self.reply("Timer stopped.", follow_up=True)
+                return True
+            self.remember(timers=[], paused_timer=None)
             self.reply("Cancelled your timers and reminders." if pending else "You have no timers running.",
                        follow_up=True)
             return True
         if re.search(r"\bhow (?:much time|long)\b.*\b(?:left|timer|reminder)\b|\bmy (?:reminders|timers)\b", t):
-            if not pending:
+            held = self.mem.get("paused_timer")
+            if held and not pending:
+                self.timer_card()
+                self.reply(f"Your timer is paused with {reminders.spoken(held['left'])} left.", follow_up=True)
+            elif not pending:
                 self.reply("You have no timers running.", follow_up=True)
             else:
                 left = [f"{x['label'] or 'a timer'} in {reminders.spoken(x['due'] - time.time())}" for x in pending[:3]]
@@ -839,15 +1022,21 @@ class Buddy(Extras, Assistant):
         def cancel() -> str:
             self.remember(timers=before)
             return "Cancelled that reminder."
-        got = reminders.parse(t, now)
+        got = reminders.on_day(t, now) or reminders.parse(t, now)
         if not got:
             self.reply("When? Say: remind me in ten minutes to drink water.", follow_up=True)
             return True
         due, label = got
         self.undos.append(cancel)
-        self.remember(timers=sorted(pending + [{"due": due.timestamp(), "label": label}], key=lambda x: x["due"]))
         wait = due.timestamp() - time.time()
+        if re.search(r"\btimer\b", t) and not re.search(r"\bremind me\b", t) and wait < 24 * 3600:
+            self.timer_start(round(wait), label)
+            self.reply(f"Timer set for {reminders.spoken(wait)}" + (f": {label}." if label else "."), follow_up=True)
+            return True
+        self.remember(timers=sorted(pending + [{"due": due.timestamp(), "label": label}], key=lambda x: x["due"]))
         when = f"in {reminders.spoken(wait)}" if wait < 3 * 3600 else f"at {due.strftime('%I:%M %p').lstrip('0')}"
+        if wait >= 3 * 3600 and due.date() != now.date():
+            when = f"{duedates.said_day(due.date(), now.date())} {when}"
         self.reply(f"Okay, I'll remind you {when}" + (f": {label}." if label else "."), follow_up=True)
         return True
 
@@ -861,7 +1050,7 @@ class Buddy(Extras, Assistant):
                 for _ in range(3):
                     self.sfx.play("wake")
                     time.sleep(0.45)
-                self.reply(f"Reminder: {first['label']}." if first["label"] else "Time's up!", then_sleep=True)
+                self.reply(f"Time's up for {first['label']}!" if first["label"] and "total" in first else f"Reminder: {first['label']}." if first["label"] else "Time's up!", then_sleep=True)
 
     # ----------------------------------------------------------- using the cursor
     def start_task(self, task: str, words: str = "") -> None:
@@ -880,6 +1069,35 @@ class Buddy(Extras, Assistant):
 
         threading.Thread(target=work, daemon=True).start()
 
+    # ----------------------------------------------------------- your face: he comes to the screen you look at
+    def face_went(self, there: int, screens: list[dict]) -> bool:
+        """You turned to another screen. False: not now."""
+        ui = self.ui
+        if ui.grab or ui.hover:
+            return False
+        if self.mem.get("both_screens") or ui.away or there >= len(screens):
+            return True
+        if screen.index_at(screens, *ui.center()) != there:
+            ui.set(goto=screens[there]["work"])
+            log(f"You turned to {displays.name(screens, there)}: came over")
+        return True
+
+    def face_asked(self, t: str) -> bool:
+        what = follow.asked(t)
+        if not what:
+            return False
+        if what == "ask":
+            self.reply(self.follow.spoken(screen.monitors()), follow_up=True)
+            return True
+        self.remember(follow_face=what == "on")
+        if what == "on":
+            self.follow.choice.at = None
+            alone = len(screen.monitors()) < 2
+            self.reply("Okay. When you connect a second screen I'll follow your face." if alone else "Okay, I'll come to the screen you look at.", follow_up=True)
+        else:
+            self.reply("Okay, I've stopped following your face. My camera is off.", follow_up=True)
+        return True
+
     def make_agent(self) -> None:
         if self.agent is None:
             self.agent = agent.Agent(self.cfg, Hands(), lambda at: self.ui.set(pointer=at), self.open_thing,
@@ -890,6 +1108,7 @@ class Buddy(Extras, Assistant):
         watcher = proactive.Watcher(self, self.cfg, battery_state)
         threading.Timer(15.0, lambda: threading.Thread(target=watcher.run, daemon=True).start()).start()
         commands.load_apps()
+        self.know.start()
         if self.cfg.get("cursor_control", True):
             self.make_agent()
             self.agent.warm()
@@ -909,9 +1128,13 @@ class Buddy(Extras, Assistant):
             before = [x[:2] for x in self.asked if time.time() - x[2] < 90]
             self.aware.refresh()
             just = "\n".join(f'- they said "{q}"; you did: {d}' for at, q, d in self.did if time.time() - at < 120)
-            steps = planner.plan(text, self.cfg, before, self.aware.facts(), just)
+            talk = TALK.search(re.sub(r"^(?:(?:hey |okay )?buddy\W+)", "", text.strip(), flags=re.I))
+            steps = [{"do": "ask"}] if talk else planner.plan(text, self.cfg, before, self.know.facts(text) + "\n" + self.aware.facts() + self.tab_facts(t), just)
             if turn != self.turn:
                 return
+            if steps and steps[0]["do"] == "cannot" and QUESTION.search(t) and not re.search(r"\b(?:delete|erase|buy|pay|order|purchase)\b", t):
+                log("Plan: cannot, but it is a question: answering it")
+                steps = [{"do": "ask"}]
             if not steps or steps[0]["do"] == "ask":        # offline, or a question: the old way
                 self.local.meant = bool(steps)               # a question to him, not voices in the room
                 self.rules(text, t)
@@ -963,11 +1186,16 @@ class Buddy(Extras, Assistant):
             if turn != self.turn:                            # you said "no no" or pressed Esc
                 return
             do = step["do"]
+            if step.get("same_tab"):
+                tabs.want_same = time.time() + 20
             if n:
                 time.sleep(1.0)                              # let the last thing appear
             if do in ("open_session", "tell_session") and not agent.wants_claude(text, [str(step.get("session") or ""), *self.aware.names]):
                 raise actions.Failed("You didn't mention Claude, so I left it alone. What should I open?")
             if do == "ignore" and self.following and not leave.SMALL_TALK.search(text.lower()):
+                if re.match(REQUEST, commands.normalize(text)) or after_name(text) != text or re.search(r"^\W*(?:(?:hey|hi|ok|okay)\W+)*buddy\b", text, re.I):
+                    self.reply(f"I heard: {text.strip(' .,!?')}. I'm not sure what you want with that.", mood="sad", follow_up=True)
+                    return                           # a real request is never dropped without a word
                 self.ignore()                        # other people, a video, or you talking to someone else: no answer
                 return
             if do == "ignore":                       # thanks, chit-chat: the built-in replies handle it
@@ -993,20 +1221,20 @@ class Buddy(Extras, Assistant):
                 self.whats_up(text, str(step.get("at") or "everything"))
                 return
             elif do == "cannot":
-                said.append(str(step.get("reason") or "I can't do that one."))
+                said.append(humor.human(str(step.get("reason") or "I can't do that one.")))
             elif do == "ask_user":
                 said.append(str(step.get("question") or "Can you say that again with a bit more detail?"))
             elif do == "open":
                 said.append(actions.open_target(str(step.get("target", "")), self.cfg))
             elif do == "search":
                 site, query = str(step.get("site", "google")).lower(), str(step.get("query", ""))
-                webbrowser.open(actions.SEARCH.get(site, actions.SEARCH["google"]).format(urllib.parse.quote_plus(query)))
+                tabs.open_url(actions.SEARCH.get(site, actions.SEARCH["google"]).format(urllib.parse.quote_plus(query)))
                 self.remember(query=query)
                 said.append(f"Searching {site} for {query}.")
             elif do == "play_video":
                 query = str(step.get("query", ""))
                 url = actions.first_video(query)
-                webbrowser.open(url or actions.SEARCH["youtube"].format(urllib.parse.quote_plus(query)))
+                tabs.open_url(url or actions.SEARCH["youtube"].format(urllib.parse.quote_plus(query)))
                 said.append(f"Playing {query}." if url else f"Here are the videos for {query}.")
             elif do == "open_file":
                 said.append(actions.open_file(step))
@@ -1066,6 +1294,9 @@ class Buddy(Extras, Assistant):
             return
         if "whatsapp" not in app.lower():
             self.start_task(f"In {app}, open the chat with {contact} and type this message, but do not send it: {body}")
+            return
+        if self.contacts and self.contacts.people:             # names and numbers he knows: straight into the right chat
+            self.who(contact, lambda name: self.message_person(name, body))
             return
         if audio is not None and self.cfg.get("cloud_speech", False):       # Roman Urdu stays Roman Urdu
             urdu = ai.hear(audio, "", self.cfg, language="ur")
@@ -1134,12 +1365,39 @@ class Buddy(Extras, Assistant):
 
         threading.Thread(target=work, daemon=True).start()
 
+    def first_heard(self, audio: np.ndarray, hint: str, mode: str) -> tuple:
+        """(what Groq heard, None), or (None, what was understood here) when the internet takes longer than that."""
+        done: queue.Queue = queue.Queue()
+        threading.Thread(target=lambda: done.put(("net", ai.hear(audio, hint, self.cfg))), daemon=True).start()
+        try:
+            return done.get(timeout=PATIENCE)[1], None         # also None when Groq can't be reached: then it is done here
+        except queue.Empty:
+            log("The internet is slow: understanding it here as well")
+            self.ui.set(waits="wifi")
+        said = super().transcribe
+        self.confidence = None
+
+        def here() -> None:
+            try:
+                done.put(("here", said(audio, mode)))
+            except Exception as e:
+                log(f"Understanding it here failed: {type(e).__name__}: {e}")
+                done.put(("here", None))
+        threading.Thread(target=here, daemon=True).start()
+        for _ in range(2):
+            who, got = done.get()
+            if got is not None:
+                return (got, None) if who == "net" else (None, got)
+        return None, ""
+
     def transcribe(self, audio: np.ndarray, mode: str = "dictation") -> str:
         """Commands can use Groq's Whisper (faster and more accurate) if `cloud_speech` is on."""
         if mode == "command" and self.cfg.get("cloud_speech", False) and len(audio) > 4000 and np.abs(audio).max() > 0.003:
             self.last_audio = audio                      # kept only until the next command, for Roman Urdu messages
             names = ", ".join(self.aware.names[:12])        # so "opinion session" isn't written "opening session"
-            heard = ai.hear(audio, (f"Claude sessions: {names}. " if names else "") + self.prompt, self.cfg)
+            heard, here = self.first_heard(audio, self.net_hint + (f"{', '.join(self.mine['words'][:12])}. " if self.mine["words"] else "") + (f"Claude sessions: {names}. " if names else "") + self.prompt, mode)
+            if here is not None:
+                return here
             if heard is not None:
                 text, self.confidence = heard
                 if leave.wants_quiet(text) and self.cap_words:      # a real "bye", heard by both
@@ -1209,6 +1467,8 @@ class Buddy(Extras, Assistant):
         if data.vkCode == 0x1B and not data.flags & 0x10:       # your own Esc, not one he pressed
             self.stop_task()
             self.ui.set(circle=False)
+        if data.vkCode == self.command_vk and not data.flags & 0x10 and self.pestering(msg in (0x100, 0x104), time.time()):
+            return True
         if data.vkCode == self.command_vk and msg in (0x101, 0x105) and not data.flags & 0x10 and not self.cancelled:
             count, last = self.taps                          # two quick taps: keep listening
             now = time.time()
@@ -1219,25 +1479,40 @@ class Buddy(Extras, Assistant):
                 self.jobs.put(("keep", None, None))
         elif msg in (0x100, 0x104) and data.vkCode != self.command_vk:
             self.taps = (0, 0.0)
+            if self.held == self.command_vk and self.presses:       # Right Ctrl + C and the like is honest work
+                self.presses.pop()
         return super()._filter(msg, data)
 
-    def move_screen(self, words: str) -> None:
-        screens = screen.monitors()
-        if len(screens) < 2:
-            self.reply("I can only find one screen right now.", follow_up=True)
-            return
-        x, y = self.ui.center()
-        here = screen.index_at(screens, x, y) or 0
-        there = screen.pick(screens, here, words)
-        if there == here:
-            self.reply("I'm already on that screen.", follow_up=True)
-            return
-        self.ui.set(goto=screens[there]["work"])
-        self.sfx.play("servo")
-        self.reply("Coming over.", follow_up=True)
+    def pestering(self, down: bool, now: float) -> bool:
+        """Somebody plays with Right Ctrl: 5 presses in 6 seconds, or 8 in 25 with nothing said. True: this press doesn't count."""
+        if now < self.key_off:
+            if down:                                           # still at it: until the key has been left alone
+                self.key_off = max(self.key_off, now + 20)
+            return True
+        if down and self.held is None:
+            self.presses = [x for x in self.presses if now - x < 25] + [now]
+            if len(self.presses) >= 8 or sum(now - x < 6 for x in self.presses) >= 5:
+                last, times = self.scolded
+                self.scolded = (now, times + 1 if now - last < 600 else 1)
+                self.presses, self.taps, self.key_off = [], (0, 0.0), now + (20 if self.scolded[1] == 1 else 60)
+                self.jobs.put(("call", None, self.scold))
+                return True
+        return False
+
+    def scold(self) -> None:
+        """Told once; whoever goes on pressing gets nothing at all."""
+        log("Right Ctrl pressed again and again: ignored for a while")
+        self.cap, self.keep, self.following, self.expect = None, False, False, None
+        self.voice.stop()
+        self.said = None
+        self.reply("Please stop playing with that key. It's quite annoying. I'm ignoring it for a while." if self.scolded[1] == 1 else
+                   "That key again? Really annoying. It's off until you leave it alone for a minute.", mood="sad", then_sleep=True)
 
     def ignore(self) -> None:
         """Not meant for him: do nothing, but show what was heard."""
+        if self.on_phone():                           # on the phone you always mean him
+            self.reply("I didn't get that. Can you say it another way?", mood="sad")
+            return
         said, self.said = self.said, None
         log(f"Ignored: '{said}'")
         if self.following and self.strays < 2:        # a cough or a voice in the room doesn't end the conversation
@@ -1264,7 +1539,7 @@ class Buddy(Extras, Assistant):
                       "", heard.strip(), flags=re.I)
         text = re.sub(r"^(?:(?:no|stop|wait)\b\W*){2,}", "", text, flags=re.I)      # "no no no, open Chrome"
         # "get a drop of Buddy, repeat that": what matters comes after the name
-        text = re.split(r"\bbuddy\b\W+(?=\w+\W+\w+)", text, flags=re.I)[-1]
+        text = after_name(text)
         # misheard words: repaired from the meaning of the sentence, unless it is already a clear command
         text = hearing.fix(text, self.cfg)
         clear = commands.parse(text, self.cfg)
@@ -1275,14 +1550,20 @@ class Buddy(Extras, Assistant):
         fixed = text if clear or self.planning() else hearing.fix(text, self.cfg, whole=True)
         if fixed != text:
             log(f"Understood as: '{fixed}'")
-        fixed = writing.despell(fixed)                     # "named plan, n-uml" is one name
+        fixed = writing.despell(fixed)                     # "named plan, p-lan" is one name
         again = re.split(r"[\s,.]*\b(?:no[\s,]+wait|wait[\s,]+no|sorry[\s,]+i meant|actually[\s,]+no)\b[\s,.]*", fixed, flags=re.I)
         if len(again) > 1 and re.match(VERBS, commands.normalize(again[-1])):     # "open Spotify, no wait, open Discord"
             fixed = again[-1]
+        if not self.pending and not self.expect:
+            if not self.options:
+                fixed = self.put_right(fixed, lambda rest: re.match(REQUEST, commands.normalize(rest)) is not None)
+            fixed = asked_again(fixed)
         heard_words, text = hearing.fix(heard.strip(), self.cfg), fixed
         t = commands.normalize(text)
         self.said = (fixed if fixed != heard_words and fixed.lower() not in heard_words.lower() else heard_words) or None
         log(f"Task heard: '{heard}'")
+        if heard.strip():
+            self.presses = []                     # the key was for talking
         asked, self.awaiting_folder = self.awaiting_folder, None
         if t and asked and time.time() - asked[0] < 40:
             if re.fullmatch(r"(?:no|nothing|cancel|never ?mind|stop|forget it)", t):
@@ -1302,11 +1583,20 @@ class Buddy(Extras, Assistant):
                 self.reply("I didn't catch that.", mood="sad", follow_up=True)
             return
 
+        if self.ring_request(t):                  # the alarm rings: whatever you say stops it
+            return
+        if self.show_request(text, t):            # "watch me", "done", "do the monthly report"
+            return
+        self.asked_now = (time.time(), text) if not self.pending and not self.expect else None
+        if self.net_request(t):                   # which Wi-Fi to join: needs no internet
+            self.pending = self.expect = self.options = None
+            return
+
         # ---- "bye", "leave me alone", "shut up": not a word back
         if leave.wants_quiet(text) and not (self.expect and self.expect[2]):
             self.leave_you_alone(text)
             return
-        if self.following and not self.pending and not self.expect and leave.ABOUT_HIM.search(t):
+        if not self.pending and not self.expect and leave.ABOUT_HIM.search(t) and not self.on_phone() and (self.following or len(t.split()) > 14 or self.desk.mic_taken()):
             log("You are talking about him, not to him: quiet")
             self.said = None
             self.dismiss()
@@ -1319,6 +1609,21 @@ class Buddy(Extras, Assistant):
         expect, self.expect = self.expect, None
         if expect and time.time() < expect[1]:
             expect[0](heard.strip() if expect[2] else text)
+            return
+
+        # ---- "two", "the second one": a tab from the pictures on show
+        options, self.options = self.options, None
+        if options and time.time() < options["until"] and self.option_answer(options, text):
+            return
+
+        flip, self.flip = self.flip, (t, time.time()) if FLIPS.fullmatch(t) else None
+        if flip and self.flip and flip[0] == t and time.time() - flip[1] < 10 and not self.on_phone():
+            self.flip = flip                                  # until he has answered, you are only repeating yourself
+            log("The same again before he had answered: done once")
+            if "voice" in t:
+                self.voice_pick(self.voice.name)              # the one he is changing to already
+            else:
+                self.reply(self.last_said[0] if self.last_said and self.last_said[2] > flip[1] else "Done.", follow_up=True)
             return
 
         self.talked = (time.time(), text) if len(t.split()) > 1 else None
@@ -1344,13 +1649,67 @@ class Buddy(Extras, Assistant):
                 or re.fullmatch(r"good morning(?: buddy)?", t):
             self.ui.set(bubble="Getting your briefing...")
             self.remember(briefed=datetime.now().strftime("%Y-%m-%d"))
-            self.reply(brief.compose(battery_state(), self.mem.get("timers", [])), private=True)
+            self.reply(brief.compose(battery_state(), self.mem.get("timers", []), more=self.day_ahead(datetime.now())), private=True)
             return
         if REPEAT.search(t):                                  # also an answer you cut off, and private ones
             last = self.last_said or (self.mem.get("reply") or "I haven't said anything yet.", False)
             self.reply(last[0], mood="awake", private=last[1])
             return
+        if self.phone_asked(t):                               # "connect my phone"
+            return
+        fun = humor.asked(t)
+        if fun is not None:                                   # "be more serious", "be funny again", "another one"
+            if isinstance(fun, int):
+                self.cfg["humour"] = fun
+                self.remember(humour=fun)
+                self.reply({0: "Okay, no more jokes.", 1: "Okay, fewer jokes.", 2: "Finally. I've been holding back."}[fun], follow_up=True)
+                return
+            if fun == "unfunny" or "joke" in t or self.last_said and self.last_said[0] in humor.LINES["joke"]:
+                self.reply(humor.line("joke" if fun == "another" else "unfunny"), mood="laugh", follow_up=True)
+                return
+        if self.face_asked(t):                                # "follow my face", "stop following me"
+            return
+        if self.tab_request(t):                               # "the YouTube tab I have open", "close tab 2"
+            return
+        rest = self.same_tab(text, t)                         # "... on the same tab"
+        if rest is None:
+            return
+        if rest != text:
+            text, t = rest, commands.normalize(rest)
+        if self.contact_request(text, t):                     # "learn my contacts", "what is Ali's number"
+            return
+        if self.paired_request(t):                            # "what's connected", "how much battery do my earbuds have"
+            log("Feature: bluetooth")
+            return
+        if self.home_request(t):                              # "open the notch", "show my week", "mirror"
+            log("Feature: open notch")
+            return
+        if self.picked_request(text, t):                      # "what does this mean", about what you marked or copied
+            log("Feature: marked text")
+            return
+        if self.daily_request(text, t):                       # who you are, prayer, alarm, money, packing, what he couldn't do
+            return
+        if self.voice_request(t):                             # "only listen to me", "learn my voice"
+            return
+        if self.more_request(text, t):                        # deadlines, timetable, where you left off, what you taught him
+            return
+        fact = known.answer(t, datetime.now(), battery_text)   # time, date, battery: he reads them himself
+        if fact:
+            self.reply(fact, follow_up=True)
+            return
         if self.find_place(text, t):                          # your folders, newest files and own pages: worked out here, at once
+            return
+        reading = messages.asked(t)
+        if reading is not None:                               # how many messages came in and from whom, and how often he says so
+            often = {} if isinstance(reading, bool) else {"message_minutes": reading}
+            self.remember(count_messages=bool(reading), **often)
+            self.reply("Okay, I won't tell you about your WhatsApp messages." if reading is False else
+                       f"Okay. Every {messages.spoken(int(self.mem.get('message_minutes') or self.cfg.get('message_minutes', messages.EVERY)))} I'll tell you how many WhatsApp messages came in and from whom. I never read them out.")
+            return
+        colours = ambient.asked(t)
+        if colours is not None:                               # the video's colours behind the notch
+            self.remember(video_colours=colours)
+            self.reply("Okay, I'll wear the colours of your videos." if colours else "Okay, I'll stay black.")
             return
         if WHATSAPP.search(t) and not re.match(r"(?:open|message|send|tell|write|text|reply|call|close|ask)\b", t):
             self.whatsapp_news(t)
@@ -1448,7 +1807,7 @@ class Buddy(Extras, Assistant):
             return True
         page = pages.asked(t)
         if page:
-            webbrowser.open(page[0])
+            tabs.open_url(page[0])
             self.did.append((time.time(), text, page[1]))
             self.reply(page[1])
             return True
@@ -1531,11 +1890,6 @@ class Buddy(Extras, Assistant):
         if self.reminder_request(t):
             return
 
-        if re.search(r"\b(?:move|go|jump|switch|come|shift)\b.*\b(?:screen|monitor|display)\b|^come back$", t) \
-                and re.search(r"\b(?:next|other|second|first|previous|another|main|laptop|left|right|back)\b", t):
-            self.move_screen(t)
-            return
-
         # ---- the laptop camera: one photo, only when asked
         if self.cfg.get("camera_look", True) and re.search(
                 r"\b(?:camera|webcam)\b.*\b(?:see|look|show|there|front)\b|\b(?:see|look|check|use|open)\b.*\b(?:camera|webcam)\b"
@@ -1563,16 +1917,18 @@ class Buddy(Extras, Assistant):
                 r"|\bwhat am i (?:looking at|doing|watching|reading)\b", t):
             log("Looking at the screen")
             self.ui.set(bubble="Looking at your screen...")
-            ok, say = ai.look(text, screen.grab_active(), self.cfg)
+            ok, say = ai.look(text, screen.grab_active(), self.cfg, me=self.know.facts(text) + "\n" + self.aware.facts())
             if ok:
                 self.remember(chat=(self.mem.get("chat", []) + [[text, say]])[-4:])
             self.reply(say, mood="happy" if ok else "sad", follow_up=True)
             return
 
         now = datetime.now()
+        def own(kind: str, plain: str) -> str:
+            return humor.line(kind) if humor.level(self.cfg) else plain
         small = [
             (r"^(?:go to sleep|sleep|goodbye|good bye|bye|bye bye|that's all|thats all|never mind|nevermind|cancel|"
-             r"nothing|stop)(?: buddy)?$", lambda: ("Very well, going to sleep.", "happy", False)),
+             r"nothing|stop)(?: buddy)?$", lambda: (own("sleep", "Okay, going to sleep."), "happy", True)),
             (r"\bwhat time is it\b|^(?:tell me |what(?:'s| is) )?(?:the )?(?:current )?time(?: now| is it)?$",
              lambda: (f"It's {now.strftime('%I:%M %p').lstrip('0')}.", "happy", False)),
             (r"\bwhat day is it\b|^(?:tell me |what(?:'s| is) )?(?:the |today's |todays )?date(?: today)?$|^what(?:'s| is) today$",
@@ -1580,27 +1936,27 @@ class Buddy(Extras, Assistant):
             (r"\b(?:my|laptop) battery\b|\bhow much battery\b|^(?:what(?:'s| is) )?(?:the )?battery(?: level| percentage| status)?$",
              lambda: (battery_text(), "happy", False)),
             (r"\b(?:who are you|what(?:'s| is) your name|your name|introduce yourself)\b",
-             lambda: (f"I'm {self.wake_words[0].title()}, your assistant.", "happy", False)),
+             lambda: (own("name", "I'm Buddy, your assistant.").replace("Buddy", self.wake_words[0].title()), "happy", False)),
             (r"^(?:what can you do|help me|help)$",
              lambda: ("I can open and search things, send messages, write and fix text, keep your lists, notes and timers, "
                       "look at your screen, do research and run the music. Just ask.", "happy", False)),
-            (r"^(?:wow|oh wow|oh my god|no way)(?: buddy)?$", lambda: ("Quite something, isn't it?", "surprised", True)),
-            (r"^i love you(?: buddy)?$|^love you(?: buddy)?$", lambda: ("That's very kind of you.", "love", True)),
-            (r"^you(?:'re| are) (?:so )?(?:cute|sweet|adorable)(?: buddy)?$", lambda: ("You flatter me.", "shy", True)),
-            (r"^you(?:'re| are) (?:so )?(?:stupid|useless|bad|dumb|slow|annoying)(?: buddy)?$", lambda: ("I'm sorry. I'll do better.", "sad", True)),
+            (r"^(?:wow|oh wow|oh my god|no way)(?: buddy)?$", lambda: (own("wow", "Quite something, isn't it?"), "surprised", True)),
+            (r"^i love you(?: buddy)?$|^love you(?: buddy)?$", lambda: (own("love", "That's very kind of you."), "love", True)),
+            (r"^you(?:'re| are) (?:so )?(?:cute|sweet|adorable)(?: buddy)?$", lambda: (own("cute", "You flatter me."), "shy", True)),
+            (r"^you(?:'re| are) (?:so )?(?:stupid|useless|bad|dumb|slow|annoying)(?: buddy)?$", lambda: (humor.line("insult"), "sad", True)),
             (r"^i(?:'m| am) (?:so )?(?:sad|tired|upset|stressed)(?: today)?$", lambda: ("I'm sorry to hear that. Shall I put some music on, or remind you to take a break?", "sad", True)),
-            (r"^(?:ha ha|haha|hehe|that's funny|that was funny)(?: buddy)?$", lambda: ("Glad you liked it.", "laugh", True)),
+            (r"^(?:ha ha|haha|hehe|that's funny|that was funny)(?: buddy)?$", lambda: (own("laughed", "Glad you liked it."), "laugh", True)),
             (r"^(?:thank you|thanks|thank u|good job|well done|nice)(?: buddy)?$",
-             lambda: (random.choice(["You're welcome.", "Any time.", "My pleasure."]), "happy", False)),
-            (r"\bhow are you\b", lambda: ("Everything is running smoothly. What can I do for you?", "happy", True)),
-            (r"\b(?:joke|make me laugh|something funny)\b", lambda: (random.choice(JOKES), "laugh", False)),
+             lambda: (own("thanks", random.choice(["You're welcome.", "Any time.", "My pleasure."])), "happy", False)),
+            (r"\bhow are you\b", lambda: (own("how", "Everything is running smoothly. What can I do for you?"), "happy", True)),
+            (r"^(?:tell|give) me (?:a|another|one more) (?:jokes?|job|jug|choke|jock|yoke)$|^(?!.*\b(?:about|on|for|explain|remind|write|type|send|search|play|video)\b).*\b(?:joke|make me laugh|something funny)\b", lambda: (humor.line("joke"), "laugh", False)),
             (r"^(?:hi|hello|hey|yo|hiya|good (?:morning|afternoon|evening))(?: buddy| there)?$",
-             lambda: ("Hello. What can I do for you?", "wave", True)),
+             lambda: (own("hello", "Hello. What can I do for you?"), "wave", True)),
         ]
         for pat, fn in small:
             if re.search(pat, t):
                 say, mood, _ = fn()
-                sleeping = say.endswith("going to sleep.")
+                sleeping = pat == small[0][0]
                 self.reply(say, mood=mood, follow_up=not sleeping, then_sleep=sleeping)
                 self.sleep_requested = sleeping
                 return
@@ -1625,7 +1981,7 @@ class Buddy(Extras, Assistant):
                 self.ignore()
                 return
             if self.following and not meant and not re.match(r"(?:who|what|whats|what's|why|how|when|where|which|can|could|would|"
-                                               r"is|are|was|were|do|does|did|will|should|tell|explain|give|and)\b", t):
+                                               r"is|are|was|were|do|does|did|will|should|tell|explain|give|and)\b", t) and not re.match(REQUEST, t):
                 self.ignore()                                # sounds like other people or a video
                 return
             if getattr(self.local, "chat", False) and len(t.split()) < 3:       # "now, now": nothing to answer
@@ -1638,7 +1994,7 @@ class Buddy(Extras, Assistant):
                 past = self.recall.recent(6, (time.time() - 1800, time.time())) + self.recall.search(text, ("talk", "note"), 3)
                 known = {h[0] for h in history} | {text}
                 found = aware.clean("\n".join(dict.fromkeys(f"- {x['title']}: {x['text'][:250]}" for x in past if x["title"] not in known)))
-            ok, say = ai.ask(text, history, self.cfg, self.aware.facts(laptop=True), before=found)
+            ok, say = ai.ask(text, history, self.cfg, self.aware.facts(laptop=True) + self.tab_facts(t), before=found, knows=self.know.facts(text))
             log(f"Asked AI ({'answered' if ok else 'failed'})")
             if ok:
                 self.remember(chat=(history + [[text, say]])[-4:])
@@ -1783,14 +2139,15 @@ class Buddy(Extras, Assistant):
         one = next((c for c in found if any(len(w) > 3 and w in said for w in re.findall(r"[a-z]+", c["name"].lower()))), None)
         fresh = [c for c in found if c["unread"]]
         self.ui.set(sheet={"title": f"WhatsApp: {len(fresh) or 'no'} unread", "buttons": [], "stay": 40, "rows": [
-            (f"{'● ' if c['unread'] else ''}{c['name'] or '(Urdu name)'}, {c['when']}: {c['text']}"[:90], None, None) for c in found]})
-        short = lambda c: f"{who(c)}: {c['text'] or 'something without words'}".replace("...", "").strip(" .")
+            (f"{'● ' if c['unread'] else ''}{c['name'] or '(Urdu name)'}, {c['when']}"[:90], None, None) for c in found]})
+        names = lambda cs: messages._and([who(c) for c in cs])       # only who and when: what they wrote is for your eyes in WhatsApp
         if one:
-            say = f"{'Unread, from' if one['unread'] else 'The last message with'} {short(one)}."
+            say = f"{'There is something unread' if one['unread'] else 'Nothing new'} from {who(one)}. The last message was at {one['when']}."
+            say = say.replace("at yesterday", "yesterday") if not one["when"][:1].isdigit() else say
         elif fresh:
-            say = f"{len(fresh)} chat{'s have' if len(fresh) > 1 else ' has'} new messages. " + ". ".join(short(c) for c in fresh[:4]) + "."
+            say = f"You have new messages in {len(fresh)} chat{'s' if len(fresh) > 1 else ''}: {names(fresh[:5])}" + (f", and {len(fresh) - 5} more." if len(fresh) > 5 else ".")
         else:
-            say = "Nothing new. The latest ones are " + ". ".join(short(c) for c in found[:3]) + "."
+            say = "Nothing new on WhatsApp."
         self.reply(say, private=True)
 
     def laptop_now(self) -> str:
@@ -1823,8 +2180,8 @@ class Buddy(Extras, Assistant):
         # chats are never sent as a picture: of WhatsApp only the name goes along
         shown = [w for w in wins if not windows.user32.IsIconic(w["hwnd"]) and "whatsapp" not in (w["app"] + w["title"]).lower()]
         photo, there = screen.grab_windows([w["hwnd"] for w in shown])
-        facts = "\n".join(f"Window {n + 1}: {next(w['app'] + ': ' + aware.clean(w['title']) for w in shown if w['hwnd'] == h)}"
-                          for n, h in enumerate(there)) + "\nEverything that is open:\n" + self.aware.facts(trail=True, laptop=True)
+        facts = "\n".join(f"Window {n + 1}: {next(w['app'] + ': ' + self.aware.named_title(w) for w in shown if w['hwnd'] == h)}"
+                          for n, h in enumerate(there)) + "\nEverything that is open:\n" + self.aware.facts(trail=True, laptop=True) + "\n" + self.know.facts(question)
         ok, say = ai.look(question, photo, self.cfg, facts=facts) if photo else (False, "")
         log(f"Looked at {len(there)} windows ({'answered' if ok else 'from their names'})")
         if not ok:                                           # the free looks are used up, or everything is minimised
@@ -1832,22 +2189,26 @@ class Buddy(Extras, Assistant):
         self.remember(chat=(self.mem.get("chat", []) + [[question, say]])[-4:])
         self.reply(say, private=True)
 
-    def announce(self, text: str, mood: str, private: bool = False, silent: bool = False) -> None:
-        """Something he says on his own. Private things (mail, calendar) stay out of the log, memory and online voice."""
+    def announce(self, text: str, mood: str, private: bool = False, silent: bool = False, stay: float = 0, ask: bool = False) -> None:
+        """Something he says on his own. Private things (mail, calendar) stay out of the log, memory and online voice.
+        `stay`: only shown, and gone after that many seconds. `ask`: a question; he listens afterwards."""
         if self.hushed:                                       # you sent him away
             log("Kept to himself: you asked for silence")
             return
         self.turn += 1
         self.local.turn = self.turn
-        self.state, self.announcing = "reply", True
+        self.state, self.announcing = "reply", not ask
         self.said, self.saying = None, text.lower()
         log(f"Announced ({mood}): {'(private)' if private else text}")
-        self.follow_up, self.sleep_after, self.sleep_requested = False, True, False
+        self.follow_up, self.sleep_after, self.sleep_requested = ask, not ask, False
         silent = silent or self.desk.mic_taken()             # you are dictating or in a call: only show it
         if not silent:
             self.sfx.play(mood if mood in SOUND_DEFS else "listen")
         self.ui.set(mood=mood, bubble=text, effect="hop")
-        if silent or not self.cfg.get("speak_replies", True) or self.mine["look"].get("silent"):
+        if stay:
+            turn = self.turn
+            threading.Timer(stay + 0.4, lambda: self.rest() if self.turn == turn and self.state == "reply" else None).start()      # 0.4: opening
+        elif silent or not self.cfg.get("speak_replies", True) or self.mine["look"].get("silent"):
             threading.Timer(8.0, self._speech_done).start()
         else:
             self.say_timer = threading.Timer(0.5, self.voice.say, args=(text, mood, private))
@@ -1864,13 +2225,20 @@ class Buddy(Extras, Assistant):
             follow_up = not then_sleep
         if self.keep:
             follow_up, then_sleep = True, False
+        remote = self.on_phone()
+        if remote:                                                    # the answer goes to your phone: nothing aloud here
+            follow_up, then_sleep, speak = False, True, False
+            self.phone_reply(text, private)
         self.strays, self.announcing = 0, False
+        self.note_missed(text, mood, private)
         self.state = "reply"
+        if not private and not then_sleep and not self.pending:
+            text = humor.aside(text, mood, self.said or (self.talked or (0, ""))[1], self.cfg)
         if mood == "happy":
             mood = feeling(self.said or self.mem.get("heard"), text, mood)
         self.saying = text.lower()
         if not text.startswith("Okay") and len(text) > 12:
-            self.last_said = (text, private)                          # kept in memory only, for "repeat that"
+            self.last_said = (text, private, time.time())                          # kept in memory only, for "repeat that"
         log(f"Reply ({mood}): {'(private)' if private else text}")
         if self.recall and self.talked:
             threading.Thread(target=self.recall.talk, args=(*self.talked, None if private else text), daemon=True).start()
@@ -1879,7 +2247,8 @@ class Buddy(Extras, Assistant):
         self.sleep_requested = False
         if mood != "wave" and text != "Okay." and not private:
             self.remember(reply=text)
-        self.sfx.play({"wave": "happy"}.get(mood, mood if mood in SOUND_DEFS else "listen"))
+        if not remote:
+            self.sfx.play({"wave": "happy"}.get(mood, mood if mood in SOUND_DEFS else "listen"))
         said, self.said = self.said, None
         self.ui.set(mood=mood, bubble=f'You: "{said}"\n\n{text}' if said else text, effect={"happy": "hop", "wave": "hop", "sad": "shake", "surprised": "hop",
                             "laugh": "bounce", "love": "hop"}.get(mood))
@@ -1893,13 +2262,14 @@ class Buddy(Extras, Assistant):
             threading.Timer(1.6 if len(text) < 40 else min(12, 2 + len(text) / 18), self._speech_done).start()
 
     def _speech_done(self) -> None:
+        self.flip = None                                     # he answered: now "change your voice" means change it back
         self.ui.set(talking=False)
         if self.state != "reply":
             return
         if self.follow_up:
             self.follow_up = False
             time.sleep(0.4)
-            if self.desk.mic_taken():                         # you are dictating or in a call: not for him
+            if self.desk.mic_taken() or self.plays():         # you are dictating or in a call, or he just started a video for you
                 self.rest()
                 return
             self.start_capture(follow=True)
@@ -1907,14 +2277,31 @@ class Buddy(Extras, Assistant):
             done = self.go_sleep if self.sleep_requested else self.rest
             threading.Timer(2.0, lambda: done() if self.state == "reply" else None).start()
 
+    def plays(self) -> bool:
+        """You asked for music or a video, and there it is: no more questions now."""
+        return bool(re.match(r"(?:\W*(?:buddy|okay|please|can you|could you|now|and))*\W*(?:play|resume|unpause|continue the (?:video|song|music))\b", str(self.mem.get("heard") or ""), re.I)) \
+            and bool(self.desk.playing())
+
+    def talking_together(self) -> bool:
+        """You two are talking: other programs are turned down, so a video isn't taken for you."""
+        if not self.cfg.get("lower_others", True) or self.turn == self.phone_turn or self.mic_elsewhere and not self.cap_by_hand:
+            return False
+        now = time.time()
+        if self.cap is not None or self.state in ("listen", "hotkey") or self.voice.busy():
+            self.together = now
+            return True
+        return self.state in ("think", "reply") and now - self.together < 6          # a long job: the music goes on meanwhile
+
     def rest(self) -> None:
         """Done with a task: stay awake and lively, still listening for the name."""
         self.state = "idle"
+        self.phone_done()
         self.cap = None
-        self.ui.set(mood="awake", bubble=None)
+        self.ui.set(mood="sleep" if self.mic_elsewhere else "awake", bubble=None)
 
     def go_sleep(self, quiet: bool = False) -> None:
         self.state = "sleep"
+        self.phone_done()
         self.cap = None
         if not quiet:
             self.sfx.play("sleep")
@@ -1936,14 +2323,19 @@ class Buddy(Extras, Assistant):
         self.rest()
 
     def poke(self) -> None:
-        """Clicked: wake up and listen."""
-        if self.state == "agent":
+        """Clicked: wake up and listen. While he watches a job: it is finished."""
+        if self.teaching:
+            self.jobs.put(("call", None, self.teach_done))
+        elif self.state == "agent":
             self.stop_task()
         elif self.state in ("sleep", "idle"):
-            self.start_capture()
+            self.start_capture(by_hand=True)
 
     def quit(self) -> None:
         log("Buddy closed")
+        back = threading.Thread(target=lambda: (ctypes.windll.ole32.CoInitializeEx(None, 0), self.lower.up(slowly=False)), daemon=True)
+        back.start()
+        back.join(1)
         self.voice.close()
         os._exit(0)
 

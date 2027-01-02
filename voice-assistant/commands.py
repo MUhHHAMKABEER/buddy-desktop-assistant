@@ -116,7 +116,7 @@ def new_folder(text: str) -> Action | None:
     name = re.split(r"\s+and\s+(?:create|make)\b|\s+(?:please|for me)\b", name, flags=re.I)[0]
     name = re.sub(r'[\\/:*?"<>|,!]', " ", name)
     name = re.sub(r"\s+", " ", name).strip(" .-")
-    # spelled out letters ("n-u-m-l", "N U M L") become one word
+    # spelled out letters ("p-l-a-n", "N U M L") become one word
     if re.fullmatch(r"(?:[A-Za-z0-9][-. ])+[A-Za-z0-9]", name):
         name = re.sub(r"[-. ]", "", name).upper()
     if not name:
@@ -328,7 +328,8 @@ def run(action: Action) -> bool:
 
     k = action.kind
     if k == "url":
-        webbrowser.open(action.target)
+        import tabs
+        tabs.open_url(action.target)
     elif k == "app":
         # "start" resolves App Paths (chrome, code, msedge) and URI schemes (ms-settings:)
         parts = action.target.split(" ", 1)

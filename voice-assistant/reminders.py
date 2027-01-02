@@ -51,6 +51,24 @@ def parse(t: str, now: datetime) -> tuple[datetime, str] | None:
     return due, label.strip()
 
 
+def on_day(t: str, now: datetime) -> tuple[datetime, str] | None:
+    """"remind me on Friday at 5 to call Ali", "remind me tomorrow to ..." (then at 9). None when no day was said."""
+    import duedates
+    whole = duedates.plain(t)
+    if not whole.startswith("remind me") or _SPAN.search(whole):
+        return None
+    day, rest = duedates.day_in(whole, now.date())
+    if not day:
+        return None
+    times, rest = duedates._clock(rest, True)
+    hour, minute = times[0] if times else (9, 0)
+    due = datetime.combine(day, datetime.min.time()).replace(hour=hour, minute=minute)
+    if due <= now:
+        return None
+    label = re.sub(r"^remind me\b\s*(?:(?:to|that|about|of|and|for)\b\s*)*|(?:\s*\b(?:to|and|for|at|on))+$", "", rest)
+    return due, label.strip()
+
+
 def spoken(seconds: float) -> str:
     seconds = max(1, round(seconds))
     h, rest = divmod(seconds, 3600)

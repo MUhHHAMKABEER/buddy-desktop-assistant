@@ -1,6 +1,6 @@
 {
   "dictation_model": "base.en",
-  "command_model": "tiny.en",
+  "command_model": "base.en",
   "cpu_threads": 4,
   "dictation_key": "right_alt",
   "command_key": "right_ctrl",
@@ -53,7 +53,7 @@
   "sounds": true,
   "mic_gate": 0.006,
   "beam_size": 5,
-  "eyes": "white",
+  "eyes": "green",
   "mic_gate_max": 0.015,
   "ai_answers": true,
   "ai_models": [
@@ -85,11 +85,16 @@
   "morning_briefing": true,
   "low_battery": 20,
   "break_after_minutes": 120,
+  "lower_others": true,
+  "tell_offline": true,
+  "humour": 2,
+  "follow_face": false,
   "voice_name": "peter",
   "voice_speed": 1.0,
   "voice_room": 0.25,
   "listen_seconds": 5,
   "voice_volume": 2.0,
+  "home_after": 60,
   "dodge_size": 1.5,
   "language": "en"
 }
