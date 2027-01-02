@@ -26,6 +26,7 @@ import cards
 import goo
 import home
 import loaders
+import osd
 import paired
 import board
 import screen
@@ -536,6 +537,7 @@ class NotchWindow:
         import usage
         self.usage = usage.Usage(log)
         self.side = side.SideNotch(self, self.usage, bool(cfg.get("side_notch", True)))
+        self.popup, self.popup_look = None, 0.0                # Windows' own volume pop-up, kept away (osd.py)
         self.left = hud.LeftNotch(self, bool(cfg.get("left_notch", True)))
         self.signals = signals.Signals(lambda kind, value: self.set(hud=(kind, value)), log)
         self.app = bubble.AppBubble(self, bool(cfg.get("recent_app", True)))
@@ -721,6 +723,7 @@ class NotchWindow:
         self.ambient.start()
         if self.left.on:
             threading.Thread(target=self.signals.run, daemon=True).start()
+            self.popup = osd.Watch(self.s, self.log) if not os.environ.get("BUDDY_TEST") else None
         msg = wt.MSG()
         while GetMessage(ctypes.byref(msg), None, 0, 0) > 0:
             TranslateMessage(ctypes.byref(msg))
@@ -1586,6 +1589,9 @@ class NotchWindow:
 
         self.side.tick(now, dt)
         self.left.tick(now, dt)
+        if self.popup and now > self.popup_look:                # Explorer may have started anew
+            self.popup_look = now + 10
+            self.popup.look()
         self.app.tick(now, dt)
         self.knob.tick(now, dt)
         self.phone.tick(now)
