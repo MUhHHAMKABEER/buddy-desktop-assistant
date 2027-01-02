@@ -268,7 +268,7 @@ def whole(text, **given):
     b.on_phone = lambda: False
     b.ask_ai = b.planning = lambda *a: True
     b.print_, b.known = types.SimpleNamespace(ready=lambda: True), types.SimpleNamespace(read=[])
-    for name in ("_left_request", "_class_request", "_due_request", "voice_request", "speed_request", "visits_request"):
+    for name in ("_left_request", "_class_request", "_due_request", "voice_request", "speed_request", "visits_request", "clock_request"):
         def mine(*a, name=name):
             got = getattr(buddy.Buddy, name)(b, *a)
             if got:
@@ -292,9 +292,10 @@ for t, want in {
     "what was I working on yesterday": "other", "close the YouTube tab": "other",
     "Buddy, how fast is my internet?": "speed_request", "Test my internet speed.": "speed_request", "Network speed": "speed_request", "Buddy, how much data did I use today?": "speed_request", "Is my internet working?": "other",
     "Buddy, remember my face.": "visits_request", "Forget my face": "visits_request", "Who used my laptop today?": "visits_request", "remember my exam is on Monday": "other", "follow my face": "other",
+    "Buddy, what time is it in London?": "clock_request", "When it's 5 PM in New York, what time is it here?": "clock_request", "Show my clocks": "clock_request", "Add Tokyo to my clocks.": "clock_request", "When is the next prayer?": "other", "set an alarm for 5 am": "other",
 }.items():
     got = whole(t)
-    check(f"task: {t}", got if got in ("_left_request", "_class_request", "_due_request", "voice_request", "speed_request", "visits_request") else "other", want)
+    check(f"task: {t}", got if got in ("_left_request", "_class_request", "_due_request", "voice_request", "speed_request", "visits_request", "clock_request") else "other", want)
 # ---------------------------------------------------------------- his parts are put together from several files: no name may be used twice
 parts, twice = [c for c in buddy.Buddy.__mro__ if c not in (object, buddy.Buddy)], []
 for n, c in enumerate(parts):

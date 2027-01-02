@@ -43,6 +43,7 @@ HISTORY = [
     ("3.6.1", "Doorman", "2 Jan 2027", "No line under the eyes; a file dropped back on him is not opened, he says it is already here; Ishraq, Chasht and Awwabin"),
     ("3.7.0", "Blocks", "2 Jan 2027", "Volume, brightness and the switches as blocks on the left, with motion; Windows' own pop-up stays away"),
     ("3.8.0", "Speedometer", "2 Jan 2027", "Network speed live, data used today and a real speed test; he tells who unlocked the laptop once he has learned the face"),
+    ("3.9.0", "Meridian", "2 Jan 2027", "World clock: the time in other cities, time differences, and what 5 PM there is here; the Timer tab is now Clock"),
 ]
 
 

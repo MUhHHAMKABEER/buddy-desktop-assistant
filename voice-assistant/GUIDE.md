@@ -130,13 +130,16 @@ unfinished files in Downloads, Desktop and Documents, so he knows how much has a
 **Names he always mishears:** `misheard` in `mine.json`. Example: what "PLAN" sounds like, and ordinary words ("normal") that only mean it right before words like "LMS".
 
 **The control panel:** move the mouse to the left end of the notch and click the circle that comes out (or say "open the notch"). Tabs at the top: Control, Activity,
-Money, Prayers, Timer, To do, Network, Unlocks, News. Control has the song or video with its cover: pause, 10 seconds back or on, and a line you can click or pull to any place. Beside it your
+Money, Prayers, Clock, To do, Network, Unlocks, News. Control has the song or video with its cover: pause, 10 seconds back or on, and a line you can click or pull to any place. Beside it your
 next seven days, below your shelf and newest screenshots. Drop any file on the notch and it stays on the shelf until you take it off with the cross in its corner. The cross never deletes a file, only takes it off the notch. Hold the left button on a file and pull it into a chat or a folder; a click opens it. It closes when the mouse leaves.
 Resting the mouse on the eyes never opens him: you look through him, as long as you like. Also by voice: "skip forward 30 seconds", "rewind", "go to 12:30", "go to the
 middle of the video", "restart the video". "Show my week" reads your week out. The week knows your timetable, deadlines and reminders; real meetings and the Join button
 need the calendar link in `.env`. New songs, screenshots and downloads peek out for a few seconds. Switch off with `"open_notch": false`.
 
 **Lock:** "lock my screen", "lock it", "lock it in five minutes", "don't lock it".
+
+**World clock:** "What time is it in London?", "when it's 5 PM in New York, what time is it here?", "time difference with Dubai". "Show my clocks" or the Clock tab shows up to six
+cities; "add Tokyo to my clocks", "remove Dubai from my clocks", or the cross. Zones and summer time come from Windows itself, so it works offline. The timer is in the same tab.
 
 **Network speed:** "network speed" or the Network tab shows what goes through the internet right now and how much today, read from Windows; nothing is sent for that. "How fast is my
 internet?" or "Test speed" measures the line itself: ten seconds of empty data to and from Cloudflare's public speed test, at most about 120 MB. "How much data did I use today?"
