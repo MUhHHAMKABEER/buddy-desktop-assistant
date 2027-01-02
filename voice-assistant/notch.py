@@ -993,6 +993,11 @@ class NotchWindow:
         pending = getattr(self.b, "pending", None)
         return bool(pending and time.time() - pending[1] < 60)
 
+    def _clock_words(self) -> tuple:
+        """The minute, and the timer that runs."""
+        t = self.b.timer_now()
+        return int(time.time() // 60), t and (max(0, round(t["left"])), t["paused"])
+
     def _net_words(self) -> tuple:
         now = self.b.net_speed() if hasattr(self.b, "net_speed") else None
         return (now["n"], now["testing"]) if now else (0, "")
@@ -1006,6 +1011,8 @@ class NotchWindow:
         if self.sheet and (not busy or answering) and not self._asking():
             t = self.b.timer_now() if self.sheet.get("timer") else None
             if t or not self.sheet.get("timer"):
+                if self.sheet.get("clocks"):
+                    return "sheet", None, (self.sheet_id, *self._clock_words())
                 if self.sheet.get("net"):                      # its numbers change every second
                     return "sheet", None, (self.sheet_id, *self._net_words())
                 if self.sheet.get("home"):
@@ -1322,6 +1329,8 @@ class NotchWindow:
             return cards.prayers(P, sheet["prayers"], wide)
         if sheet.get("shelf"):
             return cards.shelf(P, sheet["shelf"], over, pressed, wide)
+        if sheet.get("clocks"):
+            return cards.clocks(P, self.b.clock_rows(), self.b.timer_now(), sheet["clocks"], over, pressed, wide)
         if sheet.get("net"):
             return cards.net(P, self.b.net_speed(), sheet["net"]["test"], over, pressed, wide)
         if sheet.get("visits"):

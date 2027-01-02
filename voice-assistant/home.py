@@ -578,7 +578,7 @@ def draw(P, home: Home, song: tuple | None, at: float | None, length: float, ove
     return {"img": img, "w": w, "h": h, "r": P(notch.OPEN_R), "hits": hits}
 
 
-TABS = (("home", "Control"), ("activity", "Activity"), ("money", "Money"), ("prayers", "Prayers"), ("timer", "Timer"), ("todo", "To do"), ("net", "Network"), ("visits", "Unlocks"), ("news", "News"))
+TABS = (("home", "Control"), ("activity", "Activity"), ("money", "Money"), ("prayers", "Prayers"), ("timer", "Clock"), ("todo", "To do"), ("net", "Network"), ("visits", "Unlocks"), ("news", "News"))
 
 
 def with_tabs(P, c: dict, chosen: str, over, pressed, top: int) -> dict:
@@ -716,7 +716,7 @@ class AtHome:
         """What a tab of the control panel shows; the same cards he shows when asked, without a word."""
         import whatsnew
         try:
-            return {"activity": self.activity_data, "money": self.money_data, "prayers": self.prayer_data, "timer": self.timer_data, "todo": self.todo_data, "visits": self.visits_data, "net": self.speed_data, "shelf": self.shelf_data,
+            return {"activity": self.activity_data, "money": self.money_data, "prayers": self.prayer_data, "timer": self.clock_data, "todo": self.todo_data, "visits": self.visits_data, "net": self.speed_data, "shelf": self.shelf_data,
                     "news": lambda: whatsnew.sheet(60)}[tab]()
         except Exception as e:                                  # one broken card must not close the others
             self.home.log(f"Control panel, {tab}: {type(e).__name__}: {e}")

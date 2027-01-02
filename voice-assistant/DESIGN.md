@@ -150,7 +150,7 @@ Each: name 16, one grey line 11, dot number (step 5), a black pill with sign and
 ## The control panel (same letters and tiles as Activity)
 Opens with a click on a circle on his left: the twin of the last-app circle on his right (26 across, hidden until the mouse is within 60, three sliders as its sign).
 The middle of the notch never opens under the mouse, however long it rests there: it is for looking through. The ring stays the Wi-Fi button, one click.
-560 wide, always whole. Strip: time, microphone, sleep, mirror, eyes, ring. Under it the tabs: Control, Activity, Money, Prayers, Timer, To do, Unlocks, News. Words in
+560 wide, always whole. Strip: time, microphone, sleep, mirror, eyes, ring. Under it the tabs: Control, Activity, Money, Prayers, Clock, To do, Network, Unlocks, News. Words in
 semibold 12 grey, 28 high; the chosen one black on white. Every tab shows the same card he shows when asked, without a word. It opens on Control.
 It closes 300 ms after the mouse has left, never while a button is held. A double click on the circle presses nothing under it.
 Control:
@@ -168,6 +168,11 @@ that day's photos: 4 in a row, 84 high, corners 10, cut to the face with its sho
 the folder. No picture: a chip with the reason ("camera covered"). A photo can be dragged out like a screenshot.
 
 Once he knows faces, the name stands before the time: "You, 8:10 PM", "Ali, 9:02 PM", "Unknown, 9:40 PM". Too long a line is not cut: names are first names.
+
+## World clock (same tiles as Activity; the tab "Clock")
+A half tile for each city, two in a row, six at most: its name, "today, 5 h behind", the time in dots, sun (6 AM to 6 PM there) or moon with AM/PM in the pill, a cross of 16 at
+the top right that takes it off. The bars are the day there in half hours: gone at 0.4, now the full height. An odd number leaves a half tile that says how to add one.
+Under them a strip of 62 for the timer: 5, 10 or 20 minutes, or the time left in dots (step 4) with Pause and Stop. A timer set by voice still shows its own card.
 
 ## Network speed (same tiles as Activity)
 Two half tiles, Download and Upload: the speed right now in dots (the mean of three seconds), KB/s or MB/s in the pill, the last minute as 60 bars. Below, a wide tile:

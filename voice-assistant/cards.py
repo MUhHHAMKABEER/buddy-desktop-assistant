@@ -339,6 +339,47 @@ def faced(path: str, face: list | None, w: int, h: int) -> Image.Image | None:
 _faced: dict = {}
 
 
+def clocks(P, rows: list[dict], timer_: dict | None, do: dict, over, pressed, wide_: int = 0) -> dict:
+    """`rows`: see clocks.Clocks.clock_rows. A tile for each city, two in a row; its bars are the day there, the last one is now. Under them the timer."""
+    import home
+    w, side, gap, tall, top, strip = P(wide_ or notch.OPEN_W), P(10), P(8), P(138), P(4), P(62)
+    half, lines = (w - 2 * side - gap) // 2, max(1, -(-len(rows) // 2))
+    h = top + lines * (tall + gap) + strip + P(12)
+    img, hits = Image.new("RGB", (w, h), notch.BLACK), []
+    d, bold, small = ImageDraw.Draw(img), notch.font("seguisb.ttf", P(12)), notch.font("segoeui.ttf", P(11))
+    for i, row in enumerate(rows):
+        x, y, t = side + i % 2 * (half + gap), top + i // 2 * (tall + gap), row["time"]
+        box = (x, y, x + half, y + tall)
+        now = t.hour * 2 + t.minute // 30
+        room = tile(P, img, box, row["name"], row["note"], f"{t:%I:%M}".lstrip("0"), ("\ue706" if 6 <= t.hour < 18 else "\ue708", f"{t:%p}"), ("12 AM", "11:59 PM"))
+        graph(P, img, room, [0.4] * now + [1.0] + [0] * (47 - now))
+        off = do["off"].get(row["city"])
+        if off:
+            hits.append((home.cross(img, P, (box[0], box[1] + P(6), box[2] - P(8), box[3]), over == off), off))
+    if len(rows) % 2 or not rows:                              # the free half says how to fill it
+        x, y = side + len(rows) % 2 * (half + gap), top + (lines - 1) * (tall + gap)
+        notch.rounded(img, (x, y, x + half if rows else w - side, y + tall), P(18), notch.CARD)
+        d.text((x + P(14), y + P(20)), "Another city" if rows else "No city yet", font=notch.font("segoeui.ttf", P(16)), fill=notch.WHITE, anchor="lm")
+        d.text((x + P(14), y + P(37)), "Say \u201cadd Tokyo to my clocks\u201d", font=small, fill=notch.SECOND, anchor="lm")
+    y = top + lines * (tall + gap)
+    notch.rounded(img, (side, y, w - side, y + strip), P(18), notch.CARD)
+    left = side + P(14)
+    d.text((left, y + P(22)), notch.clip((timer_ and timer_["label"] or "Timer").capitalize(), notch.font("segoeui.ttf", P(16)), P(110)), font=notch.font("segoeui.ttf", P(16)), fill=notch.WHITE, anchor="lm")
+    d.text((left, y + P(41)), "not running" if not timer_ else "paused" if timer_["paused"] else "time left", font=small, fill=notch.SECOND, anchor="lm")
+    buttons = [("Stop", do["timer"]["stop"]), ("Go on" if timer_["paused"] else "Pause", do["timer"]["pause"])] if timer_ else [(f"{m} mins", do["timer"][m]) for m in reversed(PRESETS)]
+    right = w - side - P(14)
+    for label, action in buttons:
+        box = (right - int(bold.getlength(label)) - P(24), y + P(16), right, y + P(46))
+        notch.rounded(img, box, P(15), notch.PRESSED if pressed is action else notch.HOVER if over is action else notch.CHIP)
+        d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), label, font=bold, fill=notch.WHITE, anchor="mm")
+        hits.append((box, action))
+        right = box[0] - P(6)
+    if timer_:
+        digits = loaders.number(clock(timer_["left"]), P(4), notch.SECOND if timer_["paused"] else notch.WHITE)
+        img.paste(digits, (right - P(14) - digits.width, y + (strip - digits.height) // 2))
+    return {"img": img, "w": w, "h": h, "r": P(notch.OPEN_R), "eyes": (w / 2, -P(12), notch.BLACK), "mark_at": w / 2 + P(52), "hits": hits}
+
+
 def net(P, now: dict | None, test, over, pressed, wide_: int = 0) -> dict:
     """What goes through the internet right now, the last minute of it, how much today, and the last real test. `now`: netspeed.Meter.now()"""
     import netspeed

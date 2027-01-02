@@ -365,7 +365,7 @@ class Extras:
             finally:
                 self.in_routine = False
             return True
-        if self.visits_request(t) or self.speed_request(t) or self.face_asked(t) or self.tab_request(t) or self.show_request(text, t) or self.contact_request(text, t) or self.paired_request(t) or self.home_request(t) or self.lock_request(t) or self.picked_request(text, t) or self.daily_request(text, t) or self.voice_request(t) or self.more_request(text, t):          # also as a step of the planner
+        if self.visits_request(t) or self.speed_request(t) or self.clock_request(t) or self.face_asked(t) or self.tab_request(t) or self.show_request(text, t) or self.contact_request(text, t) or self.paired_request(t) or self.home_request(t) or self.lock_request(t) or self.picked_request(text, t) or self.daily_request(text, t) or self.voice_request(t) or self.more_request(text, t):          # also as a step of the planner
             return True
         where = displays.parse(t)                              # windows or himself to another screen
         if where and self.screens(where) is not False:
@@ -525,10 +525,11 @@ class Extras:
         mine = next((x for x in self.mem.get("timers", []) if "total" in x), None)
         return [x for x in self.mem.get("timers", []) if x is not mine]
 
-    def timer_start(self, seconds: float, label: str = "", total: float | None = None, others: list | None = None) -> None:
+    def timer_start(self, seconds: float, label: str = "", total: float | None = None, others: list | None = None, card: bool = True) -> None:
         others = self.mem.get("timers", []) if others is None else others
         self.remember(paused_timer=None, timers=sorted(others + [{"due": time.time() + seconds, "label": label, "total": total or seconds}], key=lambda x: x["due"]))
-        self.timer_card()
+        if card:
+            self.timer_card()
 
     def timer_card(self) -> None:
         self.ui.set(sheet=self.timer_data())
