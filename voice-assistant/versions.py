@@ -45,6 +45,7 @@ HISTORY = [
     ("3.8.0", "Speedometer", "2 Jan 2027", "Network speed live, data used today and a real speed test; he tells who unlocked the laptop once he has learned the face"),
     ("3.9.0", "Meridian", "2 Jan 2027", "World clock: the time in other cities, time differences, and what 5 PM there is here; the Timer tab is now Clock"),
     ("3.9.1", "Meridian", "2 Jan 2027", "He follows the size of the screen: the same share of a large screen as of the laptop's"),
+    ("3.10.0", "Pocket", "2 Jan 2027", "Clipboard history: the last 30 things you copied, to copy or paste again; in memory only, passwords left out. He keeps one line to the loudspeaker instead of a new one for every sound"),
 ]
 
 

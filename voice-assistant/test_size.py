@@ -24,7 +24,7 @@ class L:
 mouse, clock = [960, 900], [time.time()]
 notch.Layer = L; notch.busy_screen = lambda: False
 notch.GetCursorPos = lambda p: (setattr(p._obj, "x", int(mouse[0])), setattr(p._obj, "y", int(mouse[1])))
-notch.SetCapture = notch.ReleaseCapture = lambda *a: 0
+notch.SetCapture = notch.ReleaseCapture = lambda *a: 0; notch.GetAsyncKeyState = lambda k: 0
 notch.time = types.SimpleNamespace(time=lambda: clock[0], sleep=time.sleep)
 LAP, BIG = {"full": (0, 0, 1920, 1080), "work": (0, 0, 1920, 1080), "primary": True, "real": ((0, 0), 1.0)}, {"full": (2880, 0, 5760, 1620), "work": (2880, 0, 5760, 1620), "primary": False, "real": ((1920, 0), 2 / 3)}
 SC = [LAP, BIG]; notch.screen.monitors = lambda: list(SC)

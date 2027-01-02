@@ -24,8 +24,9 @@ from pathlib import Path
 
 import numpy as np
 
+import speaker
 import urdu
-from sound import Bars, sd
+from sound import Bars
 
 HERE = Path(__file__).resolve().parent
 PIPER = HERE / "models" / "piper-alan" / "en_GB-alan-medium.onnx"
@@ -342,7 +343,7 @@ class Voice:
             self.on_start()
             shape = Bars()
             try:
-                with sd.OutputStream(samplerate=rate, channels=1, dtype="float32") as out:
+                with speaker.line(rate) as out:
                     volume, rest = float(self.cfg.get("voice_volume", 1.8)), None
                     a = louder(np.concatenate(first), volume)
                     while mine == self.gen:

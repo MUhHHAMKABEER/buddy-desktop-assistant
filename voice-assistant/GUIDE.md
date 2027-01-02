@@ -140,6 +140,10 @@ need the calendar link in `.env`. New songs, screenshots and downloads peek out 
 
 **His size:** he takes the same share of every screen, so he is larger on a large one. `"fit_screen": false` in config.json keeps one size.
 
+**What you copied:** the last 30 things (text, links, pictures, files), newest first. "Show my clipboard" or the clipboard circle in the control panel; a click copies one again.
+"Paste the second one", "paste the last link I copied", "find what I copied about the budget", "clear my clipboard", "stop keeping what I copy". Only in memory: never in a file,
+the log or online, and gone after a restart. Left out: what password managers mark, and what looks like a password, key or card number (a guess, so not every one).
+
 **World clock:** "What time is it in London?", "when it's 5 PM in New York, what time is it here?", "time difference with Dubai". "Show my clocks" or the Clock tab shows up to six
 cities; "add Tokyo to my clocks", "remove Dubai from my clocks", or the cross. Zones and summer time come from Windows itself, so it works offline. The timer is in the same tab.
 
