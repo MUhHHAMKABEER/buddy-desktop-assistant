@@ -64,7 +64,7 @@ class SideNotch:
     # ------------------------------------------------------------- picture
     def _draw(self, key: tuple) -> Image.Image:
         """The tab without its shape, as large as it is right now open."""
-        limits, state, card, lit = key
+        limits, state, card, lit, _ = key
         P, f = self.top.px, notch.font
         w, h = P(WIDE) + round(P(CARD_W) * card), P(TALL) + round(P(CARD_TALL - TALL) * card)
         img = Image.new("RGB", (w, h), notch.BLACK)
@@ -131,7 +131,7 @@ class SideNotch:
         if lit == self.through:                                    # only the button takes clicks; scroll bars under it keep working
             self.through = not lit
             self.layer.let_clicks_through(not lit)
-        key = (limits, self.usage.state, round(self.card.x, 2), lit)
+        key = (limits, self.usage.state, round(self.card.x, 2), lit, P(100))
         shown = round(self.open.x, 3)
         if (key, shown, x1, mid) == self.painted and self.layer.shown:
             return

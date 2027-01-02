@@ -51,6 +51,15 @@ def monitors() -> list[dict]:
     return sorted(found, key=lambda m: (m["full"][0], m["full"][1]))
 
 
+WIDE, TALL = 1280, 720                                         # the screen every size in DESIGN.md was drawn for
+
+
+def fit(full: tuple, base: float) -> float:
+    """Pixels for one unit of the design on this screen, so that he takes the same share of each. base: the main screen's scale."""
+    wanted = min((full[2] - full[0]) / WIDE, (full[3] - full[1]) / TALL)
+    return max(0.85 * base, min(2 * base, wanted))
+
+
 def index_at(screens: list[dict], x: int, y: int) -> int | None:
     for i, m in enumerate(screens):
         left, top, right, bottom = m["full"]

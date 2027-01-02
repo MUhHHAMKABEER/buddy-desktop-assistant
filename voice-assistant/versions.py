@@ -44,6 +44,7 @@ HISTORY = [
     ("3.7.0", "Blocks", "2 Jan 2027", "Volume, brightness and the switches as blocks on the left, with motion; Windows' own pop-up stays away"),
     ("3.8.0", "Speedometer", "2 Jan 2027", "Network speed live, data used today and a real speed test; he tells who unlocked the laptop once he has learned the face"),
     ("3.9.0", "Meridian", "2 Jan 2027", "World clock: the time in other cities, time differences, and what 5 PM there is here; the Timer tab is now Clock"),
+    ("3.9.1", "Meridian", "2 Jan 2027", "He follows the size of the screen: the same share of a large screen as of the laptop's"),
 ]
 
 

@@ -467,7 +467,8 @@ class NotchWindow:
     def __init__(self, buddy, cfg: dict, battery, log=print) -> None:
         self.b, self.battery_state, self.log = buddy, battery, log
         self.camera = cfg.get("camera", "")
-        self.s = user32.GetDpiForSystem() / 96
+        self.s = self.base = user32.GetDpiForSystem() / 96      # base: of the mouse pointer and of other programs; s: his own, see _measure
+        self.fits = bool(cfg.get("fit_screen", True))
         self.eye_colour = EYES.get(str(cfg.get("eyes", "white")).lower(), WHITE)
         animations = wt.BOOL(True)
         user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(animations), 0)
@@ -483,7 +484,7 @@ class NotchWindow:
         self.ambient = ambient.Ambient(lambda: self.b.desk.playing() if hasattr(self.b, "desk") else [],
                                        lambda: cfg.get("video_colours", True) and self.b.mem.get("video_colours", True), log, self.reduced)
         self.pointer = Layer("BuddyPointer", through=True)
-        self.pointer_picture = pointer_picture(self.s)
+        self.pointer_picture = pointer_picture(self.base)
         self.pointer_at, self.pointer_to = (0.0, 0.0), None
         self.hand = LoadCursor(None, ctypes.c_void_p(32649))
         self.arrow = LoadCursor(None, ctypes.c_void_p(32512))
@@ -527,7 +528,7 @@ class NotchWindow:
         self.box, self.away_since, self.stay_away = (0, 0, 1, 1), None, 60 * float(cfg.get("home_after", 60))
         self.board = board.Boards(self)
         # making way for the mouse: where the opening is, how big, and how far it stretches to each side
-        self.arrow_h = pointer_height(self.s)
+        self.arrow_h = pointer_height(self.base)
         self.dodge, self.reach = bool(cfg.get("dodge", True)), float(cfg.get("dodge_size", 1.5)) * self.arrow_h
         import bubble
         import hud
@@ -550,6 +551,27 @@ class NotchWindow:
     def px(self, v: float) -> int:
         return round(v * self.s)
 
+    def _size_on(self, full: tuple) -> float:
+        return screen.fit(full, self.base) if self.fits else self.base
+
+    def _measure(self, at_once: bool = True) -> float:
+        """Takes the size that suits the screen he is on. at_once: he has it now; otherwise he grows into it. Returns how much larger he got."""
+        s = self._size_on(self._full_of(self._work()))
+        k, self.s = s / self.s, s
+        if abs(k - 1) < 0.001:
+            return 1.0
+        self.content_key = self.painted = self.mirror = None
+        if hasattr(self, "goo"):
+            self.goo.s = s
+        if at_once and hasattr(self, "hsp"):
+            for spring in (self.wsp, self.hsp):
+                spring.x, spring.to, spring.v = spring.x * k, spring.to * k, spring.v * k
+        if getattr(self, "prompter", None):                    # the script again, in letters of the new size, at the same place
+            old = self.prompter
+            self.prompter = {**self._script(old["text"]), "speed": old["speed"] * k}
+            self.prompter["at"] = old["at"] * self.prompter["img"].height / max(1, old["img"].height)
+        return k
+
     # ----------------------------------------------------------- the outside world
     def set(self, **kw) -> None:                              # thread-safe: called from any thread
         if kw.get("sheet"):
@@ -564,6 +586,7 @@ class NotchWindow:
         self.anchor, self.place, self.away_since = ((work[0] + work[2]) // 2, work[1]), goo.HOME, None
         if hasattr(self, "goo"):
             self.goo.rest()
+        self._measure()
         self.painted = None
 
     def leap_to(self, work: tuple) -> None:
@@ -593,9 +616,10 @@ class NotchWindow:
         g.leap()
         if not flying:
             self.flight.raise_top()
-            self.behind = g.strands, held, area, full
+            self.behind = g.strands, held, area, full, self.s
         g.strands = []
         self._settle(place, mid)
+        now /= self._measure()                                 # as large as he was, in the new screen's drawing
         new = self._work()
         (nx, ny), nk = screen.real(new)
         full = self._full_of(new)
@@ -612,10 +636,10 @@ class NotchWindow:
         at = round(nx + (g.x - full[0]) * nk + (x - g.x) * k), round(ny + (g.y - full[1]) * nk + (y - g.y) * k)
         with screen.glass():
             self.flight.paint(frame, *at)
-        strands, place, area, whole = self.behind
+        strands, place, area, whole, s0 = self.behind
         for s in strands:
             s.left = max(0.0, s.left - dt / 0.2)
-        left = goo.drops(strands, place, area, whole, now, self.s)
+        left = goo.drops(strands, place, area, whole, now, s0)
         self.layer.paint(*(left or (Image.new("RGBA", (2, 2)), area[0], area[1])))
 
     def _full_of(self, work: tuple) -> tuple:
@@ -704,9 +728,11 @@ class NotchWindow:
         if self.reduced or not self.layer.shown:
             self.goo.rest()
             self._settle(place, mid)
+            self._measure()
         elif self.floating:
             self.goo.x, self.goo.y = (self.box[0] + self.box[2]) / 2, (self.box[1] + self.box[3]) / 2
             self._settle(place, mid)
+            self._measure(at_once=False)
             self.goo.still = 0.0
             self.goo.let_go()
         else:
@@ -723,7 +749,7 @@ class NotchWindow:
         self.ambient.start()
         if self.left.on:
             threading.Thread(target=self.signals.run, daemon=True).start()
-            self.popup = osd.Watch(self.s, self.log) if not os.environ.get("BUDDY_TEST") else None
+            self.popup = osd.Watch(self.base, self.log) if not os.environ.get("BUDDY_TEST") else None
         msg = wt.MSG()
         while GetMessage(ctypes.byref(msg), None, 0, 0) > 0:
             TranslateMessage(ctypes.byref(msg))
@@ -854,6 +880,7 @@ class NotchWindow:
         if place == goo.HOME and abs(cx - mid) < self.px(goo.MIDDLE):
             cx = mid
         self._settle(place, (cx, round(y0)) if place == goo.AIR else (cx, area[1]) if place[1] < 0 else (max(area[0], min(area[2] - 1, cx)), cy))
+        self._measure(at_once=False)
         if self.reduced:
             self.goo.rest()
         else:
@@ -1510,7 +1537,7 @@ class NotchWindow:
         d = ImageDraw.Draw(img)
         for i, words in enumerate(lines):
             d.text((img.width / 2, i * line + line / 2), words, font=face, fill=WHITE, anchor="mm")
-        return {"img": img, "at": -self.px(60), "speed": self.px(26)}
+        return {"img": img, "at": -self.px(60), "speed": self.px(26), "text": text}
 
     def _status(self, img, right: float, y: float, now: tuple, lit: bool = False) -> int:
         """The battery ring with the connection inside it, ending at `right`; returns how wide it is."""
@@ -1595,6 +1622,8 @@ class NotchWindow:
             screens = screen.monitors()                        # a screen was unplugged: come back
             if screens and screen.index_at(screens, self.anchor[0], self.anchor[1] + 1) is None:
                 self.stand_at(next((m for m in screens if m["primary"]), screens[0])["work"])
+            elif not self.grab and not self.goo.on:
+                self._measure()                                # its resolution or scale was changed
             self.layer.raise_top()
             self._twins(screens)
         if self.both and self.places and not self.grab and not self.goo.on:
@@ -1640,11 +1669,12 @@ class NotchWindow:
             self.log("An hour away from the top: back home")
             self.travel(goo.HOME)
 
+        self._across()
         self._move_pointer()
         name, said, words = self._view()
         if name == "sheet" and self.sheet.get("mirror"):
             if self.mirror is None:
-                self.mirror = home.Mirror(self.camera, lambda i=self.sheet_id: self.sheet is not None and self.sheet_id == i, self.log, self.s)
+                self.mirror = home.Mirror(self.camera, lambda i=self.sheet_id, s=self.s: self.sheet is not None and self.sheet_id == i and self.s == s, self.log, self.s)
         else:
             self.mirror = None
         if self.full_screen and name in ("rest", "level", "link", "peek") and not self.board.shown:                # stay out of the way of full-screen apps
@@ -1758,8 +1788,10 @@ class NotchWindow:
         else:
             self.layer.paint(frame, x, y)
             self.flight.hide()
-        for twin, at in zip(self.twins, self.places):
-            twin.paint(frame, x - self.anchor[0] + at[0], at[1])
+        for twin, (tx, ty, s) in zip(self.twins, self.places):
+            k = s / self.s                                     # in that screen's size
+            there = frame if abs(k - 1) < 0.001 else frame.resize((max(1, round(frame.width * k)), max(1, round(frame.height * k))), Image.BICUBIC)
+            twin.paint(there, tx + round((x - self.anchor[0]) * k), ty)
         shine = max(0.0, 1 - self.hole.x / max(1, self.reach)) if colours and self.goo.mode != "leap" else 0
         if shine > 0.02:
             reach = self.px(26)
@@ -1780,16 +1812,6 @@ class NotchWindow:
         g, (w, h) = self.goo, size
         if self.grab and self.grab[3]:
             self._follow_hand(dt)
-        if g.mode == "sink" and g.sunk >= 1 and g.then:        # gone into the edge: out of the other one
-            place, mid = g.then
-            g.rest()
-            self._settle(place, mid)
-            at = self._at(w, h)
-            g.mode = "fly"
-            g.x, g.y = at[0] + w / 2 + (place[0] * w * 1.05 if not place[1] else 0), at[1] + h / 2 + place[1] * h * 1.05
-        if g.mode == "crouch" and g.sunk >= 1:                 # now: across to the other screen
-            self._take_off(*g.then)
-            at = self._at(w, h)
         area = self._area()
         box = g.step(dt, now, size, (at[0] + w / 2, at[1] + h / 2), self.place, area)
         self.box = tuple(round(v) for v in box)
@@ -1810,6 +1832,21 @@ class NotchWindow:
         frame.putalpha(mask.point(lambda v: v * 82 // 100) if self.glass else mask)
         return frame, x, y, left, top
 
+    def _across(self) -> None:
+        """The moment he is gone from where he was: before anything is drawn, because there he may have another size."""
+        g = self.goo
+        if g.mode == "sink" and g.sunk >= 1 and g.then:        # gone into the edge: out of the other one
+            place, mid = g.then
+            g.rest()
+            self._settle(place, mid)
+            self._measure()
+            w, h = round(self.wsp.x), round(self.hsp.x)
+            at = self._at(w, h)
+            g.mode = "fly"
+            g.x, g.y = at[0] + w / 2 + (place[0] * w * 1.05 if not place[1] else 0), at[1] + h / 2 + place[1] * h * 1.05
+        elif g.mode == "crouch" and g.sunk >= 1:               # now: across to the other screen
+            self._take_off(*g.then)
+
     def seen_screens(self) -> list[dict]:
         if time.time() > getattr(self, "screens_at", 0):
             self.known_screens, self.screens_at = screen.monitors(), time.time() + 1
@@ -1819,7 +1856,7 @@ class NotchWindow:
         """Where the others stand: the top centre of every screen but his own."""
         self.screens = screens
         mine = screen.index_at(screens, self.anchor[0], self.anchor[1] + 1)
-        self.places = [((m["work"][0] + m["work"][2]) // 2, m["work"][1]) for i, m in enumerate(screens) if i != mine] if self.both and not self.away and not self.goo.on else []
+        self.places = [((m["work"][0] + m["work"][2]) // 2, m["work"][1], self._size_on(m["full"])) for i, m in enumerate(screens) if i != mine] if self.both and not self.away and not self.goo.on else []
         while len(self.twins) < len(self.places):
             self.twins.append(Layer("BuddyTwin", through=True))
         for n, twin in enumerate(self.twins):
@@ -1834,7 +1871,7 @@ class NotchWindow:
         GetCursorPos(ctypes.byref(at))
         for m in self.screens:
             x0, y0, x1, y1 = m["full"]
-            here = (m["work"][0] + m["work"][2]) // 2, m["work"][1]
+            here = (m["work"][0] + m["work"][2]) // 2, m["work"][1], self._size_on(m["full"])
             if x0 <= at.x < x1 and y0 <= at.y < y1 and here in self.places:
                 self.stand_at(m["work"])
                 self._twins(self.screens)

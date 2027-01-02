@@ -169,6 +169,12 @@ the folder. No picture: a chip with the reason ("camera covered"). A photo can b
 
 Once he knows faces, the name stands before the time: "You, 8:10 PM", "Ali, 9:02 PM", "Unknown, 9:40 PM". Too long a line is not cut: names are first names.
 
+## Size (he follows the screen)
+Every size in this file is for the laptop: 1920x1080 at 150 %, which is 1280x720 of these units. On another screen all of it grows or shrinks together, so he takes the same
+share of every screen: factor = the smaller of width/1280 and height/720, kept between 0.85 and 2 times the laptop's. Tabs at the sides, the circles and the cards go with him.
+What belongs to the mouse pointer (the opening he makes for it, the drawn pointer) keeps the pointer's own size. A jump changes his size on the way, in one movement; after
+a drag he grows or shrinks with his usual spring; the copy on the other screen has that screen's size. `"fit_screen": false` in config.json keeps one size.
+
 ## World clock (same tiles as Activity; the tab "Clock")
 A half tile for each city, two in a row, six at most: its name, "today, 5 h behind", the time in dots, sun (6 AM to 6 PM there) or moon with AM/PM in the pill, a cross of 16 at
 the top right that takes it off. The bars are the day there in half hours: gone at 0.4, now the full height. An odd number leaves a half tile that says how to add one.
