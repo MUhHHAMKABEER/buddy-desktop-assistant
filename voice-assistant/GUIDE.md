@@ -130,13 +130,18 @@ unfinished files in Downloads, Desktop and Documents, so he knows how much has a
 **Names he always mishears:** `misheard` in `mine.json`. Example: what "PLAN" sounds like, and ordinary words ("normal") that only mean it right before words like "LMS".
 
 **The control panel:** move the mouse to the left end of the notch and click the circle that comes out (or say "open the notch"). Tabs at the top: Control, Activity,
-Money, Prayers, Timer, To do, News. Control has the song or video with its cover: pause, 10 seconds back or on, and a line you can click or pull to any place. Beside it your
-next seven days, below your shelf and newest screenshots. Hold the left button on a file and pull it into a chat or a folder; a click opens it. It closes when the mouse leaves.
+Money, Prayers, Timer, To do, Unlocks, News. Control has the song or video with its cover: pause, 10 seconds back or on, and a line you can click or pull to any place. Beside it your
+next seven days, below your shelf and newest screenshots. Drop any file on the notch and it stays on the shelf until you take it off with the cross in its corner. The cross never deletes a file, only takes it off the notch. Hold the left button on a file and pull it into a chat or a folder; a click opens it. It closes when the mouse leaves.
 Resting the mouse on the eyes never opens him: you look through him, as long as you like. Also by voice: "skip forward 30 seconds", "rewind", "go to 12:30", "go to the
 middle of the video", "restart the video". "Show my week" reads your week out. The week knows your timetable, deadlines and reminders; real meetings and the Join button
 need the calendar link in `.env`. New songs, screenshots and downloads peek out for a few seconds. Switch off with `"open_notch": false`.
 
 **Lock:** "lock my screen", "lock it", "lock it in five minutes", "don't lock it".
+
+**Who used the laptop:** each time the laptop is unlocked or signed in to, he takes one photo with the camera. "Who used my laptop?" or the Unlocks tab shows them,
+and once a day he says how often it was unlocked the day before. The photos stay in `.buddy/visits` in your user folder, never go online and are deleted after 7 days.
+"Stop taking photos when I unlock" and "turn off the camera" switch it off, "delete the unlock photos" removes them. Off for good: `"unlock_photos": false`.
+If other people use the laptop, tell them about it.
 
 **Mirror:** "show me the mirror". The camera picture stays on this laptop and is never saved.
 
@@ -307,7 +312,7 @@ sad, in a hurry or annoyed, about health or money trouble, or when something fai
 
 ## Everyday life
 - **Prayer times** ("prayer times", "when is Maghrib"): worked out on the laptop (18 degrees, Hanafi Asr; within a minute of published times). Told 10 minutes before (only shown) and when it is time;
-  what plays is paused for 3 minutes. "Stop prayer reminders". "I'm in Lahore" changes the city.
+  what plays is paused for 3 minutes. Ishraq, Chasht and Awwabin are in the list too, and only shown when their time begins. "Stop prayer reminders". "I'm in Lahore" changes the city.
 - **Alarm** ("wake me at 5 every day", "cancel the alarm"): rings until you answer: any words after his name, or the card. "Five more minutes". Rings three rounds of 15 minutes.
   The laptop must be plugged in with the lid open: on battery Windows puts it to sleep.
 - **Money** ("I spent 500 on food and 200 on petrol", "show my spending", "how much did I spend on food this week", "my budget is 5000 a week", "remove the last expense"):

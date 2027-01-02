@@ -94,7 +94,7 @@ Rules:
   focus for 25 minutes | stop focusing | keep the laptop awake | let the laptop sleep |
   remind me to drink water every 60 minutes | stop water reminders | remember that my X | what do you know about me |
   forget that my X | when i say X, Y | show my routines | when i dictate X, write Y | new word X |
-  write: X (text made up for them) | rewrite: X (how to change the text they selected) | skip forward 30 seconds (also: rewind, go to 2:30, go to the middle of the video) | lock it in 5 minutes | open the notch | summarise this | explain this (a question about the text they marked) | what did i copy |
+  write: X (text made up for them) | rewrite: X (how to change the text they selected) | skip forward 30 seconds (also: rewind, go to 2:30, go to the middle of the video) | lock it in 5 minutes | who used my laptop (also: how many times was my laptop unlocked today, yesterday) | open the notch | summarise this | explain this (a question about the text they marked) | what did i copy |
   read this aloud | start the teleprompter | circle something | where is the X button |
   guide me: X (they ask HOW to do something on this computer) | put chrome on the left and notepad on the right |
   move X to the other screen (X: an app, this window, all windows, or yourself = Buddy; also: the left, right, upper, main, original, this screen) |
@@ -103,7 +103,7 @@ Rules:
   show my timer | pause the timer | resume the timer | stop the timer | add X minutes to the timer | show my activity (also for their heart rate, sleep, stress, energy, how long the laptop was on) | what is downloading | what's new (what Buddy learned) |
   my X is due on DAY at TIME | what's due | I finished X (takes that deadline off) | I have a class on DAY at TIME | show my timetable | no class on DAY |
   continue where I left off (what was open last time) | open my X from yesterday | show what I taught you | stop telling me to sleep | look after me |
-  prayer times | when is Maghrib | stop prayer reminders | wake me at 5 am every day | cancel the alarm | when is my alarm |
+  prayer times | when is Maghrib | when is Ishraq | when is Chasht | stop prayer reminders | wake me at 5 am every day | cancel the alarm | when is my alarm |
   I spent 500 on food (X on Y; also several) | show my spending | how much did I spend this week | my budget is 5000 a week | remove the last expense |
   I'm going to CITY on DAY (a trip: makes a packing list) | show my packing list | I'm leaving | I'm in CITY | when is my birthday | when are my exams | what couldn't you do |
   learn my voice | only listen to me | listen to everyone | forget my voice |

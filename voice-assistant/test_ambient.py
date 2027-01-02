@@ -52,7 +52,7 @@ def contrast(x, y):
     return (y + 0.05) / (x + 0.05)
 rgb = lambda s: np.array([int(s[i:i + 2], 16) for i in (1, 3, 5)], dtype=float)
 for word, surface, least in (("WHITE", "HOVER", 4.5), ("SECOND", "CARD", 4.5), ("SECOND", "CHIP", 4.5), ("WHITE", "BLUE", 4.5), ("GREEN", "BLACK", 3)):
-    got = contrast(rgb(getattr(notch, word)), rgb(getattr(notch, surface)) + (0 if surface in ("BLACK", "BLUE") else 7))        # 7: the lightest of the grain
+    got = contrast(rgb(getattr(notch, word)), rgb(getattr(notch, surface)))        # the grain
     check(f"{word} on {surface}", got >= least, round(got, 2))
 
 # colours glide and keep their places

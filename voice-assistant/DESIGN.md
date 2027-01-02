@@ -19,16 +19,15 @@ Reference: Nixi (heynixi.app, seen 2027-01-01) and Apple's Dynamic Island (one s
 | Use | Value |
 | --- | --- |
 | Notch | `#000000` |
-| Inner card (charcoal) | `#1D1D1D` with grain |
-| Button / chip, hover, pressed | `#2C2C2C`, `#353535`, `#242424`, with grain |
+| Inner card (tile) | black with a line of 1 pixel, `#3A3A3A` |
+| Button / chip, hover, pressed | `#1A1A1A`, `#262626`, `#121212`, flat |
 | Main text | `#FFFFFF` |
-| Eyes | `#166950`, the green of the user's desktop picture (3.2:1 on black, the darkest that stays clear), with grain |
+| Eyes | `#166950`, the green of the user's desktop picture (3.2:1 on black, the darkest that stays clear), flat |
 | Second text | `#B2B2B2` |
 | "Yes" button | `#2563EB` with white text |
-| Battery: charging, low, very low | the green of the eyes with grain, `#F2B84B`, `#F26B5E` |
+| Battery: charging, low, very low | the green of the eyes, `#F2B84B`, `#F26B5E` |
 
-Grain: fine fibres lying sideways, made in code (`notch.grain`), as strong as in the user's desktop picture: 2.8 of 255 on charcoal, 5.7 on green.
-Never on the black notch itself, on words or on white. No bluish greys.
+No grain, no texture: every surface is one flat colour (the user's wish, 2 January 2027).
 
 `eyes` in config.json: white, blue, green, yellow, orange, pink or purple.
 
@@ -57,7 +56,7 @@ Never on the black notch itself, on words or on white. No bluish greys.
   then in the middle of the strip.
 
 ## Eyes
-Two capsules. Blink now and then when awake. Closed lines when asleep. Taller while listening.
+Two soft squares, 10 x 10 with corners of 3, flat green (the user's choice). Blink now and then when awake. Closed lines when asleep. Taller while listening.
 Glance side to side while thinking. Happy arcs when pleased, low and slanted when sad, round when surprised,
 hearts when thanked.
 
@@ -88,7 +87,7 @@ hearts when thanked.
 | View | When | Size | Contents |
 | --- | --- | --- | --- |
 | Live rest | something is running | grows to fit, both sides equal | countdown, stopwatch or recording dot on the left; eyes; battery |
-| Song or video | something plays | as small as at rest | time, eyes, battery, and under the eyes a line of 46 x 2 that fills up as it plays (none for live streams) |
+| Song or video | something plays | as small as at rest | as always: time, eyes, battery. No line under the eyes (the user's wish); how far it is stands in the control panel |
 | Song or video, new | its first 4 s | up to 104 of name | note sign and name in place of the time; eyes; battery. Never wider than that, then small again |
 | Sheet | a list, notes, the shelf, the clipboard of results | 460 x as needed (8 rows) | title, rows you can click, small buttons below |
 | Level | volume, brightness or charger changed | 460 x 36, 1.6 s | name, bar, number |
@@ -143,7 +142,7 @@ thing is really happening; when it ends, it is gone. With Windows animations off
 Digits of 5 x 7 round dots. Dot 0.84 of the step. White; `#3A3A3A` when there is nothing to show (two dashes).
 
 ## Activity (reference: dark tiles with dot numbers)
-460 wide. Strip with the eyes in the middle, then tiles `#1D1D1D`, radius 18, 8 apart: Activity, Sleep time / Heart rate (full width) / Stress, Energy.
+460 wide. Strip with the eyes in the middle, then black tiles with a thin line, radius 18, 8 apart: Activity, Sleep time / Heart rate (full width) / Stress, Energy.
 Each: name 16, one grey line 11, dot number (step 5), a black pill with sign and unit, a small graph over the day, its ends named in 10.
 - Only measured things get a number. Activity: how long the laptop was on and awake today (Windows' own record), against the same hour on earlier days.
   Energy: the laptop's battery. Sleep, heart rate and stress show two dashes and "coming soon" until something measures them.
@@ -151,7 +150,7 @@ Each: name 16, one grey line 11, dot number (step 5), a black pill with sign and
 ## The control panel (same letters and tiles as Activity)
 Opens with a click on a circle on his left: the twin of the last-app circle on his right (26 across, hidden until the mouse is within 60, three sliders as its sign).
 The middle of the notch never opens under the mouse, however long it rests there: it is for looking through. The ring stays the Wi-Fi button, one click.
-560 wide, always whole. Strip: time, microphone, sleep, mirror, eyes, ring. Under it the tabs: Control, Activity, Money, Prayers, Timer, To do, News. Words in
+560 wide, always whole. Strip: time, microphone, sleep, mirror, eyes, ring. Under it the tabs: Control, Activity, Money, Prayers, Timer, To do, Unlocks, News. Words in
 semibold 12 grey, 28 high; the chosen one black on white. Every tab shows the same card he shows when asked, without a word. It opens on Control.
 It closes 300 ms after the mouse has left, never while a button is held. A double click on the circle presses nothing under it.
 Control:
@@ -160,7 +159,13 @@ Control:
   Nothing plays: "Ready" and four quick buttons.
 - Week (right, 214): month 16, the chosen day's name 11, seven days from today, numbers in dots (step 1.5), the chosen one black on a white circle, a small dot
   under days that have something. Below it the next thing of that day with its time; "Join" in green from 15 minutes before, only for Meet, Zoom, Teams and Webex links.
-- Shelf (3) and Screenshots (4): only when there is something. Click opens, pulling takes the file along. A program is never started, only shown in its folder.
+- Shelf (3) and Screenshots (4). The shelf is always there; empty it says "Drop files here". "All" or "+2" opens the whole shelf in the panel: 4 in a row, 64 high,
+  names under them, a cross of 16 in the top right corner of every file and screenshot takes it off (never deletes it; white under the mouse). Dropped back on him: "That's already here.". Click opens, pulling takes the file along. A program is never started, only shown in its folder.
+
+## Unlocks
+The frame of the Prayers card: the chosen day and its first and last time, how often in dots, under it the last seven days to choose from. Below, a second tile with
+that day's photos: 4 in a row, 84 high, corners 10, cut to the face with its shoulders, the time under each in 11. At most 8; then the last one is dark with "+4" and opens
+the folder. No picture: a chip with the reason ("camera covered"). A photo can be dragged out like a screenshot.
 
 ## How he stops talking
 Never with a hard edge. You start talking, or call his name: he goes on with his word for 0.55 s while he gets quieter, on a smooth curve, to nothing.
@@ -175,21 +180,22 @@ Never over listening, answers, questions or a full-screen app.
 If all is black he says that the camera's cover may be closed.
 
 ## Money (same tiles as Activity)
-460 wide, strip with the eyes in the middle, tiles `#1D1D1D`, radius 18, 8 apart. Today / This week, This month (full width), Where it went (full width).
+460 wide, strip with the eyes in the middle, black tiles with a thin line, radius 18, 8 apart. Today / This week, This month (full width), Where it went (full width).
 - Number in dots (step 5), pill with the coin sign and "Rs". From 100,000 on in thousands, the pill says "k Rs". Nothing noted: two dashes.
 - This week: seven bars, Monday to Sunday. This month: one bar for each day. The tallest bar is the dearest day; no colours, no good or bad.
-- Where it went: at most four kinds, dearest first: name 13, a white bar on `#2C2C2C`, 6 thick, round ends, the amount at the right in 12. A chip "Add" under it.
+- Where it went: at most four kinds, dearest first: name 13, a white bar on `#1A1A1A`, 6 thick, round ends, the amount at the right in 12. A chip "Add" under it.
 
 ## Prayer times
 One tile, full width: the next prayer in 16, "in 25 min, Multan" grey 11, its time in dots, pill with the clock sign and AM or PM.
-Under it five columns, name 11 grey, time 13 white; the next one on `#2C2C2C`, radius 10. Nothing else.
+Under it five columns, name 11 grey, time 13 white; the next one on `#1A1A1A`, radius 10.
+Under a thin line three more columns, the optional ones: Ishraq, Chasht, Awwabin, with "after sunrise", "before noon", "after Maghrib" grey 10.
 
 ## Alarm
 A plain card: title "Wake up", the time as a row, two chips: "I'm awake", "5 more minutes". Stays until answered. No red, no blinking.
 
 ## Timer (reference: black card, blue panel with a cyan ring)
 400 wide. Strip with the eyes, three chips (5, 10, 20 min; the one in use `#1B4F6B` with `#14DDF7` words), then on black: "Timer" or its name 13 grey,
-dot numbers (step 6), Stop. At the right a panel `#1B4F6B`, radius 22: ring `#14DDF7` on `#163D52`, 11 thick, round ends, as long as the time that is left,
+dot numbers (step 6), Stop. At the right a black tile with a thin line, radius 22: ring `#14DDF7` on `#163D52`, 11 thick, round ends, as long as the time that is left,
 from the top; a black disc with pause or play. Shown for 20 s when a timer is set, on "show my timer", and as long as the mouse is on it.
 Afterwards the small notch keeps the countdown with a small ring. The x closes the card; the timer goes on.
 

@@ -8,8 +8,8 @@ def check(what, got, want=True):
     if got == want: ok += 1
     else: bad += 1; print("FAIL ", what, "\n      got", got, "\n      want", want)
 text = Path(__file__).with_name("STYLE.md").read_text(encoding="utf-8")
-named = re.findall(r"^\| `([A-Z]+)` \| `(#[0-9A-F]{6})`", text, re.M)
-check("all colours are there", len(named), 14)
+named = re.findall(r"^\| `([A-Z_]+)` \| `(#[0-9A-F]{6})`", text, re.M)
+check("all colours are there", len(named), 15)
 for name, value in named: check(name, getattr(notch, name, None) or getattr(cards, name), value)
 known = {v for _, v in named}
 check("no colour without a name", [c for c in re.findall(r"#[0-9A-Fa-f]{6}", text) if c not in known], [])

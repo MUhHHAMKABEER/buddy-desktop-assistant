@@ -22,25 +22,27 @@ No bold titles on tiles, no other font, no emoji. In the code: `home.faces(P)` g
 | Name in the code | Value | For |
 | --- | --- | --- |
 | `BLACK` | `#000000` | the notch itself |
-| `CARD` | `#1D1D1D` | tiles: charcoal, always with the fine grain |
-| `CHIP` | `#2C2C2C` | buttons and chips, with grain |
-| `HOVER` | `#353535` | a button under the mouse |
-| `PRESSED` | `#242424` | a button held down |
+| `CARD` | `#010101` | tiles: black like the notch |
+| `TILE_RIM` | `#3A3A3A` | the thin line around a tile, 1 pixel |
+| `CHIP` | `#1A1A1A` | buttons and chips, flat |
+| `HOVER` | `#262626` | a button under the mouse |
+| `PRESSED` | `#121212` | a button held down |
 | `WHITE` | `#FFFFFF` | main text, signs, bars |
 | `SECOND` | `#B2B2B2` | second text |
 | `TRACK` | `#3A3A3A` | unlit parts, empty bars, missing numbers |
-| `GREEN` | `#166950` | the eyes, the charging curve, "Join"; with grain |
+| `GREEN` | `#166950` | the eyes, the charging curve, "Join"; flat |
 | `LOW` | `#F2B84B` | battery getting low |
 | `CRITICAL` | `#F26B5E` | battery at 20% or less |
 | `BLUE` | `#2563EB` | the "Yes" button only |
-| `DEEP` | `#1B4F6B` | the timer's panel |
+| `DEEP` | `#1B4F6B` | the chosen minutes of the timer |
 | `CYAN` | `#14DDF7` | the timer's ring |
 
-Green and charcoal come from the user's desktop picture. No bluish greys, no bright colours side by side, no rainbow.
+The green comes from the user's desktop picture. No bluish greys, no bright colours side by side, no rainbow.
 A playing video lights only the edge: at most two calm colours of it that meet through a soft grey.
 
-## Grain
-Fine fibres lying sideways, made in code (`notch.grain`): on charcoal and green. Never on the black notch, on words or on white.
+## No texture
+The user chose "only black" and soft-square eyes on 2 January 2027, after saying no to charcoal, and to forest, midnight, espresso, plum and wine tiles.
+Every surface is one flat colour. The fine grain of version 3.2.3 was taken out at the user's wish: never bring it back.
 
 ## Sizes (times the Windows display scale)
 | What | Size |

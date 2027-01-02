@@ -228,7 +228,22 @@ class Home:
 
     def files(self) -> list[str]:
         """What lies on the shelf and is still there, newest first."""
-        return [x["value"] for x in (getattr(self.b, "mine", {}) or {}).get("shelf", [])[::-1] if x["kind"] == "file" and os.path.exists(x["value"])][:3]
+        return [x["value"] for x in (getattr(self.b, "mine", {}) or {}).get("shelf", [])[::-1] if x["kind"] == "file" and os.path.exists(x["value"])]
+
+    def pictures(self) -> list[str]:
+        """The newest screenshots, without those you took off."""
+        hidden = (getattr(self.b, "mine", {}) or {}).get("hidden_shots", [])
+        return [p for p in self.shots.latest if p not in hidden and os.path.exists(p)]
+
+    def take_off(self, path: str, shot: bool) -> None:
+        """The cross: gone from him, never from the laptop."""
+        mine = self.b.mine
+        if shot:
+            mine["hidden_shots"] = (mine.get("hidden_shots", []) + [path])[-60:]
+        else:
+            mine["shelf"] = [x for x in mine["shelf"] if x["kind"] != "file" or x["value"] != path]
+        self.b.keep_mine()
+        self.seen += 1
 
     def choose(self, day: date) -> None:
         self.day = None if day == date.today() else day
@@ -255,7 +270,13 @@ def open_file(path: str) -> None:
         import subprocess
         subprocess.Popen(["explorer", f"/select,{os.path.normpath(path)}"])
     else:
-        os.startfile(path)
+        try:
+            os.startfile(path)
+        except OSError as e:                                    # Windows says "Application not found" to him now and then; Explorer opens it as your own double click
+            import subprocess
+            from assistant import log
+            log(f"Opening a file: {getattr(e, 'winerror', '')}, so through Explorer")
+            subprocess.Popen(["explorer", os.path.normpath(path)])
 
 
 def copy_file(path: str) -> None:
@@ -389,6 +410,15 @@ def tile(img: Image.Image, P, path: str, box: tuple, over: bool) -> None:
         ImageDraw.Draw(img).rounded_rectangle((box[0], box[1], box[2] - 1, box[3] - 1), P(9), outline=notch.WHITE, width=max(1, P(1.5)))
 
 
+def cross(img: Image.Image, P, box: tuple, over: bool) -> tuple:
+    """A small cross in the top right corner of a tile. Returns where it is."""
+    n, off = P(16), P(3)
+    at = (box[2] - off - n, box[1] + off, box[2] - off, box[1] + off + n)
+    notch.rounded(img, at, n // 2, notch.WHITE if over else notch.BLACK)
+    ImageDraw.Draw(img).text(((at[0] + at[2]) / 2, (at[1] + at[3]) / 2), "\ue711", font=notch.font("SegoeIcons.ttf", P(7)), fill=notch.BLACK if over else notch.WHITE, anchor="mm")
+    return at
+
+
 def skip_sign(size: int, ahead: bool) -> Image.Image:
     """A round arrow with the seconds in it, as a mask."""
     import math
@@ -408,8 +438,8 @@ def skip_sign(size: int, ahead: bool) -> Image.Image:
 def draw(P, home: Home, song: tuple | None, at: float | None, length: float, over, pressed, top: int, now: datetime, can: tuple = (True, True, True)) -> dict:
     """song: (title, artist, playing, lyrics shown); can: (jump, previous, next), what the player allows; at: seconds into it. `top`: where the cards begin."""
     w, edge, gap, pad = P(WIDE), P(8), P(6), P(12)
-    shelf, shots = home.files(), [p for p in home.shots.latest if os.path.exists(p)]
-    h = top + P(TALL) + (gap + P(ROW) if shelf or shots else 0) + edge
+    shelf, shots = home.files(), home.pictures()
+    h = top + P(TALL) + gap + P(ROW) + edge
     img, hits = Image.new("RGB", (w, h), notch.BLACK), []
     d = ImageDraw.Draw(img)
     title, grey, tiny, bold = faces(P)
@@ -517,29 +547,38 @@ def draw(P, home: Home, song: tuple | None, at: float | None, length: float, ove
         d.text((x0 + pad, y), "Nothing planned" if day != today else "Nothing more today", font=grey, fill=notch.SECOND, anchor="lm")
 
     # shelf and screenshots
-    if shelf or shots:
-        y0 = y1 + gap
-        y1 = y0 + P(ROW)
-        split = edge + (2 * pad + 3 * P(FILE) + 2 * P(6) if shots else w - 2 * edge)
-        if not shelf:
-            split = edge - gap
-        for label, list_, x0, x1, wide in (("Shelf", shelf, edge, split, FILE), ("Screenshots", shots, split + gap, w - edge, SHOT[0])):
-            if not list_:
-                continue
-            notch.rounded(img, (x0, y0, x1, y1), P(18), notch.CARD)
-            d.text((x0 + pad, y0 + P(18)), label, font=title, fill=notch.WHITE, anchor="lm")
-            x = x0 + pad
-            for p in list_:
-                box, action = (x, y0 + P(34), x + P(wide), y0 + P(34) + P(SHOT[1])), ("file", p)
-                if box[2] > x1 - P(6):
-                    break
-                tile(img, P, p, box, over == action)
-                hits.append((box, action))
-                x = box[2] + P(6)
+    y0 = y1 + gap
+    y1 = y0 + P(ROW)
+    split = edge + (2 * pad + 3 * P(FILE) + 2 * P(6) if shots else w - 2 * edge)
+    for label, list_, x0, x1, wide in (("Shelf", shelf, edge, split, FILE), ("Screenshots", shots, split + gap, w - edge, SHOT[0])):
+        if label == "Screenshots" and not list_:
+            continue
+        extra = len(list_) - 3 if label == "Shelf" and len(list_) > 3 and shots else 0
+        if label == "Shelf" and list_:                      # all of it, with names
+            box = (x1 - pad - P(34), y0 + P(8), x1 - P(6), y0 + P(28))
+        notch.rounded(img, (x0, y0, x1, y1), P(18), notch.CARD)
+        d.text((x0 + pad, y0 + P(18)), label, font=title, fill=notch.WHITE, anchor="lm")
+        if label == "Shelf" and list_:
+            notch.rounded(img, box, P(10), look(("tab", "shelf")))
+            d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), f"+{extra}" if extra else "All", font=grey, fill=notch.WHITE, anchor="mm")
+            hits.append((box, ("tab", "shelf")))
+        elif label == "Shelf":                              # says what it is for
+            box = (x0 + pad, y0 + P(34), x1 - pad, y0 + P(34) + P(SHOT[1]))
+            notch.rounded(img, box, P(10), notch.CHIP)
+            d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), "Drop files here", font=grey, fill=notch.SECOND, anchor="mm")
+        x = x0 + pad
+        for p in list_:
+            box, action = (x, y0 + P(34), x + P(wide), y0 + P(34) + P(SHOT[1])), ("file", p)
+            if box[2] > x1 - P(6):
+                break
+            off = ("unshelve" if label == "Shelf" else "hide", p)
+            tile(img, P, p, box, over == action)
+            hits += [(cross(img, P, box, over == off), off), (box, action)]      # the cross lies on top
+            x = box[2] + P(6)
     return {"img": img, "w": w, "h": h, "r": P(notch.OPEN_R), "hits": hits}
 
 
-TABS = (("home", "Control"), ("activity", "Activity"), ("money", "Money"), ("prayers", "Prayers"), ("timer", "Timer"), ("todo", "To do"), ("news", "News"))
+TABS = (("home", "Control"), ("activity", "Activity"), ("money", "Money"), ("prayers", "Prayers"), ("timer", "Timer"), ("todo", "To do"), ("visits", "Unlocks"), ("news", "News"))
 
 
 def with_tabs(P, c: dict, chosen: str, over, pressed, top: int) -> dict:
@@ -555,11 +594,11 @@ def with_tabs(P, c: dict, chosen: str, over, pressed, top: int) -> dict:
     x = (w - sum(wide) - gap * (len(TABS) - 1)) // 2
     for (tab, name), n in zip(TABS, wide):
         box, action = (x, top, x + n, top + tall), ("tab", tab)
-        if tab == chosen:
+        if tab == ("home" if chosen == "shelf" else chosen):   # the shelf belongs to Control
             notch.rounded(img, box, tall // 2, notch.WHITE)
         elif action in (over, pressed):
             notch.rounded(img, box, tall // 2, notch.PRESSED if pressed == action else notch.CHIP)
-        d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), name, font=bold, fill=notch.BLACK if tab == chosen else notch.WHITE if over == action else notch.SECOND, anchor="mm")
+        d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), name, font=bold, fill=notch.BLACK if tab == ("home" if chosen == "shelf" else chosen) else notch.WHITE if over == action else notch.SECOND, anchor="mm")
         hits.append((box, action))
         x = box[2] + gap
     return {**c, "img": img, "w": w, "h": c["h"] + up, "hits": hits}
@@ -677,7 +716,7 @@ class AtHome:
         """What a tab of the control panel shows; the same cards he shows when asked, without a word."""
         import whatsnew
         try:
-            return {"activity": self.activity_data, "money": self.money_data, "prayers": self.prayer_data, "timer": self.timer_data, "todo": self.todo_data,
+            return {"activity": self.activity_data, "money": self.money_data, "prayers": self.prayer_data, "timer": self.timer_data, "todo": self.todo_data, "visits": self.visits_data, "shelf": self.shelf_data,
                     "news": lambda: whatsnew.sheet(60)}[tab]()
         except Exception as e:                                  # one broken card must not close the others
             self.home.log(f"Control panel, {tab}: {type(e).__name__}: {e}")

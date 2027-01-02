@@ -104,7 +104,7 @@ n._message(0x0202, 0, lp(px, py)); [b.jobs.get()[2]() for _ in range(b.jobs.qsiz
 b.desk.state["canseek"] = False; tick(3); check("a player that can't jump: no line to pull, no 10 seconds", any(a == "seek" or "10 seconds" in str(a) for _, a in n.hits), False); b.desk.state["canseek"] = True
 b.tab_sheet = lambda tab: {"title": "To do", "rows": [(tab, lambda: said.append("row"), False)], "buttons": []}
 go = lambda: [b.jobs.get()[2]() for _ in range(b.jobs.qsize())]
-n._click(("tab", "todo")); go(); tick(60); check("another tab", (n._view()[0], n._view()[2][0], sum(isinstance(a, tuple) and a[0] == "tab" for _, a in n.hits)), ("panel", "todo", 7))
+n._click(("tab", "todo")); go(); tick(60); check("another tab", (n._view()[0], n._view()[2][0], sum(isinstance(a, tuple) and a[0] == "tab" for _, a in n.hits)), ("panel", "todo", 8))
 b.ui.set(sheet={"title": "To do", "rows": [], "buttons": []}); tick(3); check("a click that changes the list stays in the tab", (n.sheet, n.tab_sheet["rows"]), (None, []))
 n._click(("tab", "home")); tick(40); check("and back", n._view()[2][0], "home"); n._click(("tab", "money")); go(); mouse[:] = [200, 900]; tick(90); check("closed: next time the first tab", (n.panel, n.tab), (False, "home"))
 for answer in ("reply", "listen"):
@@ -115,6 +115,20 @@ n.set(sheet={"title": "Home", "home": True, "rows": [], "buttons": []}); tick(60
 made = []; home.Mirror = type("M", (), {"SIZE": (444, 250), "__init__": lambda s, name, wanted, log, scale: (made.append(wanted), setattr(s, "n", 1), setattr(s, "trouble", ""), setattr(s, "picture", Image.new("RGB", (444, 250), "#336699")))[0]})
 n.set(sheet={"title": "Mirror", "mirror": True, "rows": [], "buttons": []}); tick(60); im = n.layer.pic[0]; check("mirror: shows the picture", (len(made), made[0](), im.getpixel((im.width // 2, im.height // 2))[:3]), (1, True, (51, 102, 153)))
 n.set(sheet=None); tick(3); check("closed: the camera is let go", (made[0](), n.mirror), (False, None))
+# the button comes up over him at the end of a pull: that is no click
+lp = (3 << 16) | 3; n.seeking = None; clicks = []; real_click, n._click = n._click, clicks.append; n.grab = None; n._message(0x0202, 0, lp); first = len(clicks); n._message(0x0201, 1, lp); n._message(0x0202, 0, lp); n._click = real_click
+check("only a press that began on him is a click", (first, len(clicks)), (0, 1))
+# a song leaves him as he is at rest: no line under the eyes
+n.panel = n.hover = False; mouse[:] = [200, 900]; tick(90); check("no line under the eyes", "played" in open(notch.__file__, encoding="utf-8").read().replace("_played", ""), False)
+# the cross on screenshots and files
+b.keep_mine = lambda: said.append("kept"); keep_shelf = b.mine["shelf"][:]; n.open_panel(); mouse[:] = [960, 60]; tick(60); offs = lambda k: [a for _, a in n.hits if isinstance(a, tuple) and a[0] == k]
+shots_before, files_before = len(offs("hide")), len(offs("unshelve")); check("each has one", (shots_before, files_before), (len(h.pictures()), len(h.files())))
+where_ = next(box for box, a in n.hits if a[0] == "hide"); px, py = (where_[0] + where_[2]) // 2, (where_[1] + where_[3]) // 2; check("the cross wins over the picture under it", n._hit((py << 16) | px)[0], "hide")
+gone = offs("hide")[0]; n._click(gone); n._click(offs("unshelve")[0]); tick(5); check("gone from him, still on the laptop, panel open", (len(offs("hide")), len(offs("unshelve")), os.path.exists(gone[1]), n.panel), (shots_before - 1, files_before - 1, True, True))
+b.mine["shelf"] = keep_shelf; b.mine.pop("hidden_shots"); said.clear(); n.panel = n.hover = False; mouse[:] = [200, 900]; tick(90)
+# a file on its way to him, held with the left button, must not fall through the see-through spot
+mouse[:] = [200, 900]; tick(120); ex, ey = (n.box[0] + n.box[2]) // 2, 12; mouse[:] = [ex, ey]; tick(60); free = n.hole.x > 10; mouse[:] = [200, 900]; tick(90)
+down[0] = 0x8000; mouse[:] = [ex, ey]; tick(60); check("see-through for the mouse, closed for a file", (free, n.hole.x > 10), (True, False)); down[0] = 0; mouse[:] = [200, 900]; tick(90)
 # ---- jumping in a video
 class D(home.AtHome):
     cfg, home, pending, expect = {}, h, None, None
@@ -138,6 +152,26 @@ for x in ("Lock my screen.", "lock it", "lock the laptop now", "lock", "lock eve
 for x in ("how do I lock my screen", "unlock my screen", "lock the door", "lock my phone", "look at my screen", "don't lock it", "lock it in 5 minutes"): check("doesn't lock now: " + x, commands.parse(x, cfg).kind != "lock")
 k.lock_request("lock it in 1 second"); check("later", k.said, "I'll lock it in 1 second."); time.sleep(1.3); check("then it does", [a.kind for a in ran], ["lock"])
 k.lock_request("lock it in 1 second"); k.lock_request("don't lock it"); time.sleep(1.3); check("unless you say no", len(ran), 1); commands.run = keep
+# ---- the shelf
+import cards, extras, tempfile as tf
+class S(extras.Extras):
+    def __init__(s): s.mine, s.shown, s.cfg = {"shelf": []}, [], {}; s.ui = types.SimpleNamespace(set=lambda **k: s.shown.append(k)); s.sfx = types.SimpleNamespace(play=lambda *_: None)
+    def keep_mine(s): pass
+    def _copy(s, t): s.copied = t
+    def reply(s, t, **k): s.said = t
+s = S(); there = Path(__file__).resolve(); s.dropped([str(there)]); s.dropped([str(there)]); check("dropped twice: once on the shelf, and he says so", ([x["value"] for x in s.mine["shelf"]], s.said), ([str(there)], "That's already here."))
+s.said = ""; s.ui.pulled = (os.path.normcase(new[0]), time.time() + 5); s.dropped([new[0]]); check("a screenshot pulled off him and dropped back", (len(s.mine["shelf"]), s.said), (1, "That's already here.")); s.ui.pulled = ("", 0.0)
+keep = Path.home; Path.home = staticmethod(lambda: T / "me"); loose = Path(tf.gettempdir()) / "buddy from a zip.txt"; loose.write_text("x"); s.dropped([str(loose)]); loose.unlink(); Path.home = keep
+check("out of a zip: still there when Windows empties that folder", (Path(s.mine["shelf"][-1]["value"]).read_text(), Path(s.mine["shelf"][-1]["value"]).name), ("x", "buddy from a zip.txt"))
+s.mine["shelf"] += [{"kind": "text", "value": "a copied sentence"}, {"kind": "file", "value": str(T / "gone.pdf")}]; d = s.shelf_data(); check("text too, but nothing that is gone", [x["name"] for x in d["shelf"]["list"]], ["copied text", "buddy from a zip.txt", there.name])
+P2 = lambda v: round(v * 1.5); cd = cards.shelf(P2, d["shelf"], None, None, 560); check("files can be pulled, each has a cross", (sum(isinstance(a, tuple) and a[0] == "file" for _, a in cd["hits"]), sum(callable(a) for _, a in cd["hits"])), (2, 5))
+d["shelf"]["list"][0]["copy"](); d["shelf"]["list"][-1]["off"](); check("the cross only takes it off", (s.copied, len(s.shown[-1]["sheet"]["shelf"]["list"]), there.exists()), ("a copied sentence", 2, True))
+check("an empty one says what it is for", cards.shelf(P2, {"list": [], "empty": None}, None, None, 560)["hits"], []); many = cards.shelf(P2, {"list": d["shelf"]["list"] * 9, "empty": None}, None, None, 560); check("many fit the screen", many["h"] < 620)
+# ---- opening a file when Windows says no
+import subprocess
+def no(p): raise OSError(0, "Application not found")
+was, run, tried = os.startfile, subprocess.Popen, []; os.startfile, subprocess.Popen = no, lambda a, **k: tried.append(a)
+home.open_file(new[0]); os.startfile, subprocess.Popen = was, run; check("then through Explorer", tried, [["explorer", os.path.normpath(new[0])]])
 # ---- words
 N = commands.normalize
 for rx, yes in ((home.OPEN, ("open the notch", "show me the panel", "open yourself up", "expand", "show the music card", "can you open the notch please")), (home.MIRROR, ("open the mirror", "mirror", "show me the mirror", "be my mirror", "let me see myself", "can I see myself", "turn on the mirror")), (home.UNMIRROR, ("close the mirror", "turn off the mirror", "turn the mirror off"[:0] or "mirror off")), (home.WEEK, ("show my week", "what's my week like", "how does my week look", "what does my week look like"))):

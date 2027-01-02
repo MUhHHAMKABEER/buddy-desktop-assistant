@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import time
 from datetime import datetime
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 import activity
 import loaders
@@ -47,9 +48,9 @@ def timer(P, t: dict, do: dict, over, pressed) -> dict:
     d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), "Stop", font=bold, fill=notch.WHITE, anchor="mm")
     hits.append((box, do["stop"]))
     panel, size = (split, top, w - P(10), top + tall), P(112)
-    notch.rounded(img, panel, P(22), DEEP)
+    notch.rounded(img, panel, P(22), notch.CARD)
     cx, cy = (panel[0] + panel[2]) // 2, (panel[1] + panel[3]) // 2
-    img.paste(loaders.ring(size, round(t["left"] / max(1, t["total"]), 3), P(11), CYAN, DARK, DEEP), (cx - size // 2, cy - size // 2))
+    img.paste(loaders.ring(size, round(t["left"] / max(1, t["total"]), 3), P(11), CYAN, DARK, notch.CARD), (cx - size // 2, cy - size // 2))
     r = P(36)
     notch.rounded(img, (cx - r, cy - r, cx + r, cy + r), r, notch.PRESSED if pressed == do["pause"] else notch.CHIP if over == do["pause"] else notch.BLACK)
     if t["paused"]:
@@ -290,7 +291,7 @@ def money(P, got: dict, do: dict, over, pressed, wide_: int = 0) -> dict:
 
 def prayers(P, got: dict, wide_: int = 0) -> dict:
     """`got`: {"next": (name, time), "left": "in 25 min", "city", "times": [(name, time)]}"""
-    w, side, top, tall = P(wide_ or notch.OPEN_W), P(10), P(4), P(138)
+    w, side, top, tall = P(wide_ or notch.OPEN_W), P(10), P(4), P(206 if got.get("extra") else 138)
     h = top + tall + P(12)
     img = Image.new("RGB", (w, h), notch.BLACK)
     d, (name, at) = ImageDraw.Draw(img), got["next"]
@@ -302,4 +303,132 @@ def prayers(P, got: dict, wide_: int = 0) -> dict:
             notch.rounded(img, (round(x + P(2)), top + P(76), round(x + wide - P(2)), top + P(126)), P(10), notch.CHIP)
         d.text((x + wide / 2, top + P(91)), label, font=notch.font("segoeui.ttf", P(11)), fill=notch.SECOND, anchor="mm")
         d.text((x + wide / 2, top + P(111)), f"{when:%I:%M %p}".lstrip("0"), font=notch.font("segoeui.ttf", P(13)), fill=notch.WHITE, anchor="mm")
+    wide = (w - 2 * side - P(20)) / 3
+    for n, (label, when, hint) in enumerate(got.get("extra", ())):                # the optional ones, under a thin line
+        x = side + P(10) + n * wide
+        if not n:
+            d.line((side + P(16), top + P(136), w - side - P(16), top + P(136)), fill=notch.TILE_RIM)
+        d.text((x + wide / 2, top + P(151)), label, font=notch.font("segoeui.ttf", P(11)), fill=notch.SECOND, anchor="mm")
+        d.text((x + wide / 2, top + P(170)), f"{when:%I:%M %p}".lstrip("0"), font=notch.font("segoeui.ttf", P(13)), fill=notch.WHITE, anchor="mm")
+        d.text((x + wide / 2, top + P(188)), hint, font=notch.font("segoeui.ttf", P(10)), fill=notch.SECOND, anchor="mm")
     return {"img": img, "w": w, "h": h, "r": P(notch.OPEN_R), "eyes": (w / 2, -P(12), notch.BLACK), "mark_at": w / 2 + P(52), "hits": []}
+
+
+def faced(path: str, face: list | None, w: int, h: int) -> Image.Image | None:
+    """A photo cut to w x h around the face, with room for head and shoulders."""
+    key = path, tuple(face or ()), w, h
+    if key not in _faced:
+        try:
+            with Image.open(path) as im:
+                im = im.convert("RGB")
+        except (OSError, ValueError, SyntaxError):
+            return None
+        if face:
+            x, y, fw, fh = face
+            tall = min(im.height, im.width * h / w, max(fh * 2.4, 120))
+            wide = tall * w / h
+            left = min(max(0, x + fw / 2 - wide / 2), im.width - wide)
+            up = min(max(0, y + fh / 2 - tall * 0.46), im.height - tall)
+            im = im.crop((round(left), round(up), round(left + wide), round(up + tall)))
+        _faced[key] = ImageOps.fit(im, (w, h), Image.LANCZOS)
+        while len(_faced) > 24:
+            _faced.pop(next(iter(_faced)))
+    return _faced[key]
+
+
+_faced: dict = {}
+
+
+def visits(P, got: dict, over, pressed, wide_: int = 0) -> dict:
+    """`got`: see visits.visits_data. The number of the chosen day, the last seven days to choose from, and that day's photos."""
+    from visits import clock as at_clock
+    w, side, top, tall = P(wide_ or notch.OPEN_W), P(10), P(4), P(138)
+    seen, n = got["list"][:8], len(got["list"])
+    inner = P(14)
+    rows, cell_h = -(-len(seen) // 4), P(112)
+    below = P(18) + rows * cell_h if seen else P(54)
+    h = top + tall + P(8) + below + P(12)
+    img = Image.new("RGB", (w, h), notch.BLACK)
+    d, hits = ImageDraw.Draw(img), []
+    small, tiny, body = notch.font("segoeui.ttf", P(11)), notch.font("segoeui.ttf", P(10)), notch.font("segoeui.ttf", P(13))
+    back = (got["today"] - got["day"]).days
+    name = "Today" if not back else "Yesterday" if back == 1 else f"{got['day']:%A}"
+    note = "switched off" if got["off"] and not n else "not unlocked" if not n else f"unlocked at {at_clock(got['list'][0]['at'])}" if n == 1 else f"unlocked, {at_clock(got['list'][-1]['at'])} to {at_clock(got['list'][0]['at'])}"
+    tile(P, img, (side, top, w - side, top + tall), name, note, str(n) if n else None, ("\ue785", "time" if n == 1 else "times"))
+    step = (w - 2 * side - P(20)) / len(got["days"])
+    for i, (day, count, do) in enumerate(got["days"]):
+        x = side + P(10) + i * step
+        box = (round(x + P(2)), top + P(76), round(x + step - P(2)), top + P(126))
+        if day == got["day"] or over is do:
+            notch.rounded(img, box, P(10), notch.PRESSED if pressed is do else notch.CHIP)
+        d.text((x + step / 2, top + P(91)), f"{day:%a}", font=small, fill=notch.SECOND, anchor="mm")
+        d.text((x + step / 2, top + P(111)), str(count) if count else "\u2013", font=body, fill=notch.WHITE if count else notch.SECOND, anchor="mm")
+        hits.append((box, do))
+    y = top + tall + P(8)
+    notch.rounded(img, (side, y, w - side, y + below), P(18), notch.CARD)
+    if not seen:
+        words = "Say \u201ctake a photo when I unlock\u201d to switch it on" if got["off"] else "Photos of who unlocks the laptop appear here, for 7 days"
+        d.text((side + inner, y + below // 2), words, font=small, fill=notch.SECOND, anchor="lm")
+    gap = P(8)
+    cw = (w - 2 * side - 2 * inner - 3 * gap) // 4
+    for i, one in enumerate(seen):
+        x, yy = side + inner + i % 4 * (cw + gap), y + inner + i // 4 * cell_h
+        box = (x, yy, x + cw, yy + P(84))
+        last = i == 7 and n > 8
+        action = got["all"] if last else ("file", one["file"]) if one["file"] else None
+        lit = action is not None and over == action
+        picture = faced(one["file"], one["face"], box[2] - box[0], box[3] - box[1]) if one["file"] else None
+        if picture:
+            if last:
+                picture = Image.blend(picture, Image.new("RGB", picture.size, notch.BLACK), 0.6)
+            elif lit:
+                picture = Image.blend(picture, Image.new("RGB", picture.size, notch.WHITE), 0.12)
+            img.paste(picture, box[:2], notch._round_mask(box[2] - box[0], box[3] - box[1], P(10)))
+        else:
+            notch.rounded(img, box, P(10), notch.CHIP)
+        mid = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+        if last:
+            d.text(mid, f"+{n - 7}", font=notch.font("segoeui.ttf", P(16)), fill=notch.WHITE, anchor="mm")
+        elif not picture:
+            d.text(mid, one["trouble"] or ("no photo" if time.time() - one["at"] > 20 else "one moment\u2026"), font=tiny, fill=notch.SECOND, anchor="mm")
+        d.text((x, yy + P(95)), "All photos" if last else at_clock(one["at"]), font=small, fill=notch.WHITE, anchor="lm")
+        if action is not None:
+            hits.append((box, action))
+    return {"img": img, "w": w, "h": h, "r": P(notch.OPEN_R), "eyes": (w / 2, -P(12), notch.BLACK), "mark_at": w / 2 + P(52), "hits": hits}
+
+
+def shelf(P, got: dict, over, pressed, wide_: int = 0) -> dict:
+    """`got`: {"list": [{"path" or "text", "name", "off": take it off, "copy": for text}], "empty": what the button does}. Every file can be pulled out or opened."""
+    import home
+    w, side, top, inner, gap = P(wide_ or notch.OPEN_W), P(10), P(4), P(14), P(8)
+    many = got["list"][:12]
+    rows, cell_h = max(1, -(-len(many) // 4)), P(92)
+    h = top + P(46) + rows * cell_h + P(12)
+    img = Image.new("RGB", (w, h), notch.BLACK)
+    d, hits = ImageDraw.Draw(img), []
+    small, bold = notch.font("segoeui.ttf", P(11)), notch.font("seguisb.ttf", P(12))
+    notch.rounded(img, (side, top, w - side, h - P(12)), P(18), notch.CARD)
+    d.text((side + inner, top + P(20)), "Shelf", font=notch.font("segoeui.ttf", P(16)), fill=notch.WHITE, anchor="lm")
+    if many:
+        d.text((side + inner + P(46), top + P(21)), "pull a file into any app", font=small, fill=notch.SECOND, anchor="lm")
+        box = (w - side - P(66), top + P(8), w - side - P(10), top + P(34))
+        notch.rounded(img, box, P(13), notch.PRESSED if pressed is got["empty"] else notch.HOVER if over is got["empty"] else notch.CHIP)
+        d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), "Empty", font=bold, fill=notch.WHITE, anchor="mm")
+        hits.append((box, got["empty"]))
+    else:
+        d.text((w / 2, top + P(46) + cell_h / 2 - P(6)), "Drop files on me and they stay here", font=small, fill=notch.SECOND, anchor="mm")
+    cw = (w - 2 * side - 2 * inner - 3 * gap) // 4
+    for i, one in enumerate(many):
+        path, off = one.get("path"), one["off"]
+        x, y = side + inner + i % 4 * (cw + gap), top + P(42) + i // 4 * cell_h
+        box, action = (x, y, x + cw, y + P(64)), ("file", path) if path else one["copy"]
+        if path:
+            home.tile(img, P, path, box, over == action)
+        else:
+            notch.rounded(img, box, P(9), notch.HOVER if over is action else notch.CHIP)
+            for n, line in enumerate(notch.wrap(one["text"], small, cw - P(16))[:3]):
+                d.text((box[0] + P(8), y + P(14 + 17 * n)), notch.urdu.visual(notch.clip(line, small, cw - P(16))), font=small, fill=notch.WHITE, anchor="lm")
+        at = home.cross(img, P, box, over is off)
+        d.text((x, y + P(75)), notch.urdu.visual(notch.clip(one["name"], small, cw)), font=small, fill=notch.WHITE, anchor="lm")
+        hits += [(at, off), (box, action)]
+    return {"img": img, "w": w, "h": h, "r": P(notch.OPEN_R), "eyes": (w / 2, -P(12), notch.BLACK), "mark_at": w / 2 + P(52), "hits": hits}

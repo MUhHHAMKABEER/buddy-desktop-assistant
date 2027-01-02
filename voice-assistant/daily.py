@@ -93,7 +93,8 @@ class Daily:
         name, at = prayer.next_one(now, here[1])
         return {"title": "Prayer times", "buttons": [], "stay": 40, "rows": [(f"{prayer.called(k, v)}: {duedates.clock(v)}", None, None) for k, v in today.items()],
                 "prayers": {"next": (prayer.called(name, at), at), "left": duedates.clock(at) if at < now else f"in {self._span(at - now)}", "city": here[0],
-                            "times": [(prayer.called(k, v), v) for k, v in today.items()]}}
+                            "times": [(prayer.called(k, v), v) for k, v in today.items()],
+                            "extra": [(k, v, prayer.EXTRA[k]) for k, v in prayer.extra(today["Fajr"].date(), here[1]).items()]}}
 
     def _where(self) -> tuple[str, tuple[float, float]] | None:
         name = (self.mine["me"].get("city") or "").lower()
@@ -116,9 +117,10 @@ class Daily:
         today = prayer.times(now.date() + timedelta(days=tomorrow), here[1])
         name, at = prayer.next_one(now, here[1])
         if got[1]:
-            name, at = got[1], today[got[1]]
+            name, at = got[1], {**today, **prayer.extra(today["Fajr"].date(), here[1])}[got[1]]
             if at < now and not re.search(r"\b(?:was|did|today)\b", t):
-                at = prayer.times(now.date() + timedelta(days=1), here[1])[name]
+                after = now.date() + timedelta(days=1)
+                at = {**prayer.times(after, here[1]), **prayer.extra(after, here[1])}[name]
         self.ui.set(sheet=self.prayer_data(here, today, now))
         label = prayer.called(name, at)
         if at < now:
@@ -149,6 +151,12 @@ class Daily:
                 self.remember(prayer_told=mark)
                 self._hold_videos()
                 self.announce(f"It's time for {label}.", "awake", silent=busy_screen())
+
+        for name, at in prayer.extra(now.date(), here[1]).items():     # the optional ones: only shown, once, and nothing is paused
+            since, mark = (now - at).total_seconds() - (900 if name == "Awwabin" else 0), f"{now:%Y-%m-%d} {name}"
+            if 0 <= since < 300 and self.mem.get("prayer_extra") != mark and self.quiet_moment():
+                self.remember(prayer_extra=mark)
+                self.announce(f"{name} can be prayed now, {'until Isha' if name == 'Awwabin' else 'before Chasht' if name == 'Ishraq' else 'until before noon'}.", "awake", silent=True, stay=8)
 
     def _hold_videos(self) -> None:
         """What plays is paused for three minutes, and goes on by itself if you left it alone."""
@@ -610,7 +618,7 @@ class Daily:
         while True:
             time.sleep(1)
             now = datetime.now()
-            for part in (lambda: self._alarm_tick(last, now),) + (tuple((lambda f=f: f(now)) for f in (self._prayer_tick, self._birthday_tick, self._trip_tick, self._money_tick, self._missed_tick))
+            for part in (lambda: self._alarm_tick(last, now),) + (tuple((lambda f=f: f(now)) for f in (self._prayer_tick, self._birthday_tick, self._trip_tick, self._money_tick, self._missed_tick, self._visits_tick))
                                                                   if time.time() - slow > 20 else ()):
                 try:
                     part()
