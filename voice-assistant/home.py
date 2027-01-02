@@ -588,17 +588,18 @@ def with_tabs(P, c: dict, chosen: str, over, pressed, top: int) -> dict:
     img = Image.new("RGB", (w, c["h"] + up), notch.BLACK)
     aside = (w - c["w"]) // 2                                  # a smaller card stands in the middle
     img.paste(c["img"], (aside, up))
+    mine = "home" if chosen in ("shelf", "copied") else chosen      # these two belong to Control
     d, hits = ImageDraw.Draw(img), [((x0 + aside, y0 + up, x1 + aside, y1 + up), a) for (x0, y0, x1, y1), a in c["hits"]]
     wide = [int(bold.getlength(name)) + P(20) for _, name in TABS]
     gap = P(2)
     x = (w - sum(wide) - gap * (len(TABS) - 1)) // 2
     for (tab, name), n in zip(TABS, wide):
         box, action = (x, top, x + n, top + tall), ("tab", tab)
-        if tab == ("home" if chosen == "shelf" else chosen):   # the shelf belongs to Control
+        if tab == mine:
             notch.rounded(img, box, tall // 2, notch.WHITE)
         elif action in (over, pressed):
             notch.rounded(img, box, tall // 2, notch.PRESSED if pressed == action else notch.CHIP)
-        d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), name, font=bold, fill=notch.BLACK if tab == ("home" if chosen == "shelf" else chosen) else notch.WHITE if over == action else notch.SECOND, anchor="mm")
+        d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), name, font=bold, fill=notch.BLACK if tab == mine else notch.WHITE if over == action else notch.SECOND, anchor="mm")
         hits.append((box, action))
         x = box[2] + gap
     return {**c, "img": img, "w": w, "h": c["h"] + up, "hits": hits}
@@ -716,7 +717,7 @@ class AtHome:
         """What a tab of the control panel shows; the same cards he shows when asked, without a word."""
         import whatsnew
         try:
-            return {"activity": self.activity_data, "money": self.money_data, "prayers": self.prayer_data, "timer": self.clock_data, "todo": self.todo_data, "visits": self.visits_data, "net": self.speed_data, "shelf": self.shelf_data,
+            return {"activity": self.activity_data, "money": self.money_data, "prayers": self.prayer_data, "timer": self.clock_data, "todo": self.todo_data, "visits": self.visits_data, "net": self.speed_data, "shelf": self.shelf_data, "copied": self.clip_data,
                     "news": lambda: whatsnew.sheet(60)}[tab]()
         except Exception as e:                                  # one broken card must not close the others
             self.home.log(f"Control panel, {tab}: {type(e).__name__}: {e}")

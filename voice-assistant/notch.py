@@ -1038,6 +1038,8 @@ class NotchWindow:
         if self.sheet and (not busy or answering) and not self._asking():
             t = self.b.timer_now() if self.sheet.get("timer") else None
             if t or not self.sheet.get("timer"):
+                if self.sheet.get("clips"):
+                    return "sheet", None, (self.sheet_id, *self.b.clip_key())
                 if self.sheet.get("clocks"):
                     return "sheet", None, (self.sheet_id, *self._clock_words())
                 if self.sheet.get("net"):                      # its numbers change every second
@@ -1071,7 +1073,7 @@ class NotchWindow:
             return "line", None, "Working on it"
         if self.panel:
             timer = self.b.timer_now() if self.tab == "timer" and hasattr(self.b, "timer_now") else None
-            return "panel", None, ("home", *self._home_words()) if self.tab == "home" else (self.tab, self.tab_id, *(self._net_words() if self.tab == "net" else ()), timer and (round(timer["left"]), timer["paused"], timer["total"]))
+            return "panel", None, ("home", *self._home_words()) if self.tab == "home" else (self.tab, self.tab_id, *(self._net_words() if self.tab == "net" else self.b.clip_key() if self.tab == "copied" else ()), timer and (round(timer["left"]), timer["paused"], timer["total"]))
         lyric = self.b.desk.lyric() if hasattr(self.b, "desk") else None
         if lyric:
             return "line", None, lyric
@@ -1296,7 +1298,7 @@ class NotchWindow:
                 ImageDraw.Draw(c["img"]).text((c["w"] / 2, P(66)), "One moment\u2026", font=font("segoeui.ttf", P(11)), fill=SECOND, anchor="mm")
             c = home.with_tabs(P, c, words[0], over, pressed, P(46))
             d = ImageDraw.Draw(c["img"])
-            for action, glyph, x in (("listen", MIC, LEFT + 8), ("sleep", MOON, LEFT + 46), ("mirror", home.CAMERA, LEFT + 84)):
+            for action, glyph, x in (("listen", MIC, LEFT + 8), ("sleep", MOON, LEFT + 46), ("mirror", home.CAMERA, LEFT + 84), (("tab", "copied"), "\ue77f", LEFT + 122)):
                 box = (P(x), P(8), P(x + 30), P(38))
                 rounded(c["img"], box, P(15), PRESSED if pressed == action else HOVER if over == action else CHIP)
                 d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), glyph, font=font("SegoeIcons.ttf", P(14)), fill=WHITE, anchor="mm")
@@ -1356,6 +1358,8 @@ class NotchWindow:
             return cards.prayers(P, sheet["prayers"], wide)
         if sheet.get("shelf"):
             return cards.shelf(P, sheet["shelf"], over, pressed, wide)
+        if sheet.get("clips"):
+            return cards.clips(P, self.b.clip_rows(sheet["clips"]), sheet, over, pressed, wide)
         if sheet.get("clocks"):
             return cards.clocks(P, self.b.clock_rows(), self.b.timer_now(), sheet["clocks"], over, pressed, wide)
         if sheet.get("net"):

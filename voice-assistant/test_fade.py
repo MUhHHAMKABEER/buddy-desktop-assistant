@@ -1,7 +1,7 @@
 """How he stops talking: he trails off. The loudspeaker is a list here, nothing is heard."""
 import sys, threading, time, types
 import numpy as np
-import tts
+import speaker, tts
 ok = bad = 0
 def check(what, got, want=True):
     global ok, bad
@@ -15,10 +15,14 @@ class Out:
     def write(s, a):
         s.heard.append((voice.gen, a[:, 0].copy())); time.sleep(len(a) / RATE)
     def abort(s): s.aborted = True
-outs = []; tts.sd = types.SimpleNamespace(OutputStream=Out); tts.louder = lambda a, v: a
+    def start(s): pass
+    def stop(s): pass
+    def close(s): pass
+outs = []; speaker.sd = types.SimpleNamespace(OutputStream=Out); tts.louder = lambda a, v: a
 def talk(piece, slow, stop, after=0.6):
     """He talks in pieces this long (s), made this slowly, and is stopped. Returns what was heard after that, and whether it broke off."""
     global voice
+    speaker.forget()
     voice = tts.Voice.__new__(tts.Voice)
     voice.cfg, voice.log, voice.on_start, voice.on_done, voice.bars = {}, lambda *_: None, lambda: None, lambda: done.append(1), (0,) * 4
     voice.gen, voice.speaking, voice.quiet_until, voice.gaps, voice.soft = 0, False, 0.0, 0, (-1, 0.0)

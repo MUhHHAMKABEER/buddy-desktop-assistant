@@ -380,6 +380,55 @@ def clocks(P, rows: list[dict], timer_: dict | None, do: dict, over, pressed, wi
     return {"img": img, "w": w, "h": h, "r": P(notch.OPEN_R), "eyes": (w / 2, -P(12), notch.BLACK), "mark_at": w / 2 + P(52), "hits": hits}
 
 
+def clips(P, rows: list[dict], sheet: dict, over, pressed, wide_: int = 0) -> dict:
+    """What you copied, newest first (see clips.py). A click copies it again, the cross forgets it."""
+    import clips as c
+    import home
+    got = sheet["clips"]
+    pages = max(1, -(-len(rows) // c.PAGE))
+    page = sheet.get("page", 0) % pages
+    many = rows[page * c.PAGE:(page + 1) * c.PAGE]
+    w, side, top, inner, row_h = P(wide_ or notch.OPEN_W), P(10), P(4), P(14), P(44)
+    h = top + P(46) + max(2, len(many)) * row_h + P(8) + P(12)
+    img, hits = Image.new("RGB", (w, h), notch.BLACK), []
+    d = ImageDraw.Draw(img)
+    name, words, small, bold = (notch.font(f, P(s)) for f, s in (("segoeui.ttf", 16), ("segoeui.ttf", 13), ("segoeui.ttf", 11), ("seguisb.ttf", 12)))
+    notch.rounded(img, (side, top, w - side, h - P(12)), P(18), notch.CARD)
+    right = w - side - P(10)
+    for label, action in ((("Clear", got["clear"]),) if rows and got["found"] is None else ()) + ((("More", "more"),) if pages > 1 else ()):
+        box = (right - int(bold.getlength(label)) - P(24), top + P(8), right, top + P(34))
+        notch.rounded(img, box, P(13), notch.PRESSED if pressed is action else notch.HOVER if over is action else notch.CHIP)
+        d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), label, font=bold, fill=notch.WHITE, anchor="mm")
+        hits.append((box, action))
+        right = box[0] - P(6)
+    d.text((side + inner, top + P(20)), "Copied", font=name, fill=notch.WHITE, anchor="lm")
+    left = side + inner + int(name.getlength("Copied")) + P(10)
+    d.text((left, top + P(21)), notch.clip(notch.urdu.visual(f"\u201c{got['words']}\u201d") if got["found"] is not None else "click one to copy it again", small, right - left - P(6)), font=small, fill=notch.SECOND, anchor="lm")
+    if not many:
+        y = top + P(46) + row_h
+        d.text((w / 2, y - P(10)), "Nothing yet", font=words, fill=notch.WHITE, anchor="mm")
+        d.text((w / 2, y + P(10)), "What you copy shows up here, until I'm restarted. Passwords are left out as far as I can see.", font=small, fill=notch.SECOND, anchor="mm")
+    for i, one in enumerate(many):
+        y = top + P(42) + i * row_h
+        box = (side + P(6), y, w - side - P(6), y + row_h - P(2))
+        if over in (one["do"], one["off"]):
+            notch.rounded(img, box, P(12), notch.PRESSED if pressed is one["do"] else notch.CHIP)
+        mid, x = y + (row_h - P(2)) / 2, side + P(6)
+        d.text((x + P(18), mid), str(one["n"]), font=small, fill=notch.SECOND, anchor="mm")
+        x += P(36)
+        if one["small"]:
+            pic = one["small"]
+            k = min(P(52) / pic.width, P(32) / pic.height)
+            pic = pic.resize((max(1, round(pic.width * k)), max(1, round(pic.height * k))), Image.LANCZOS)
+            home.put(img, pic, (round(x), round(mid - pic.height / 2), round(x) + pic.width, round(mid - pic.height / 2) + pic.height), P(5))
+            x += P(62)
+        end = box[2] - P(40)
+        d.text((x, mid - P(8)), notch.urdu.visual(notch.clip(one["title"], words, end - x)), font=words, fill=notch.WHITE, anchor="lm")
+        d.text((x, mid + P(10)), notch.clip(one["note"], small, end - x), font=small, fill=notch.SECOND, anchor="lm")
+        hits += [(home.cross(img, P, (box[0], y + P(6), box[2] - P(6), box[3]), over is one["off"]), one["off"]), (box, one["do"])]
+    return {"img": img, "w": w, "h": h, "r": P(notch.OPEN_R), "eyes": (w / 2, -P(12), notch.BLACK), "mark_at": w / 2 + P(52), "hits": hits}
+
+
 def net(P, now: dict | None, test, over, pressed, wide_: int = 0) -> dict:
     """What goes through the internet right now, the last minute of it, how much today, and the last real test. `now`: netspeed.Meter.now()"""
     import netspeed

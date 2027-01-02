@@ -35,6 +35,7 @@ talk over him. It runs on an ordinary laptop with no graphics card.
 | "Remember my face", "that was Ali" | Then the unlock photos say who it was. Only numbers made from a face are kept, on the laptop. A guess, not a lock |
 | "Network speed", "how fast is my internet?" | What goes through the internet right now, how much today, and a real test when you ask |
 | "What time is it in London?", "when it's 5 PM in New York, what time is it here?" | World clock: times, differences, up to six cities on a card. Works offline |
+| "Show my clipboard", "paste the second one", "find the link I copied from Chrome" | The last 30 things you copied. In memory only; password managers and likely passwords are left out |
 | "What does this mean?" | Explains the words you marked with the mouse, or copied |
 | "Show me the mirror", "what is connected?" | A quick look at yourself; your Bluetooth devices and their battery |
 | "What's new?", "version history" | Every update has a name and a number |

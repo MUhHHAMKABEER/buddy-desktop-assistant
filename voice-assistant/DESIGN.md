@@ -150,7 +150,7 @@ Each: name 16, one grey line 11, dot number (step 5), a black pill with sign and
 ## The control panel (same letters and tiles as Activity)
 Opens with a click on a circle on his left: the twin of the last-app circle on his right (26 across, hidden until the mouse is within 60, three sliders as its sign).
 The middle of the notch never opens under the mouse, however long it rests there: it is for looking through. The ring stays the Wi-Fi button, one click.
-560 wide, always whole. Strip: time, microphone, sleep, mirror, eyes, ring. Under it the tabs: Control, Activity, Money, Prayers, Clock, To do, Network, Unlocks, News. Words in
+560 wide, always whole. Strip: time, microphone, sleep, mirror, clipboard, eyes, ring. Under it the tabs: Control, Activity, Money, Prayers, Clock, To do, Network, Unlocks, News. Words in
 semibold 12 grey, 28 high; the chosen one black on white. Every tab shows the same card he shows when asked, without a word. It opens on Control.
 It closes 300 ms after the mouse has left, never while a button is held. A double click on the circle presses nothing under it.
 Control:
@@ -174,6 +174,11 @@ Every size in this file is for the laptop: 1920x1080 at 150 %, which is 1280x720
 share of every screen: factor = the smaller of width/1280 and height/720, kept between 0.85 and 2 times the laptop's. Tabs at the sides, the circles and the cards go with him.
 What belongs to the mouse pointer (the opening he makes for it, the drawn pointer) keeps the pointer's own size. A jump changes his size on the way, in one movement; after
 a drag he grows or shrinks with his usual spring; the copy on the other screen has that screen's size. `"fit_screen": false` in config.json keeps one size.
+
+## What you copied (from the circle with the clipboard in the strip, or "show my clipboard")
+One tile as wide as the card, "Copied" 16, a hint 11, Clear and More at the right. Seven rows of 44 to a page: its number 11 grey in the middle of the first 36, a small picture
+(at most 52 x 32, radius 5) when it is one, the thing itself on one line 13, under it "from Chrome, 4 min ago" 11 grey, a cross of 16. The row under the mouse has a flat ground,
+radius 12. A click copies it again and says so for a moment. It belongs to Control in the row of tabs. Nothing of it is written down anywhere.
 
 ## World clock (same tiles as Activity; the tab "Clock")
 A half tile for each city, two in a row, six at most: its name, "today, 5 h behind", the time in dots, sun (6 AM to 6 PM there) or moon with AM/PM in the pill, a cross of 16 at

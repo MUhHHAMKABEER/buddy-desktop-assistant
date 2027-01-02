@@ -6,12 +6,19 @@ The user's previous clipboard text is put back afterwards.
 import time
 
 import pyperclip
+
+import clips
 from pynput.keyboard import Controller, Key
 
 _kb = Controller()
 
 
 def paste_text(text: str) -> None:
+    with clips.own():                                          # not something you copied
+        _paste(text)
+
+
+def _paste(text: str) -> None:
     try:
         old = pyperclip.paste()
     except Exception:

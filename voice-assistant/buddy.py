@@ -26,7 +26,6 @@ import urllib.parse
 import webbrowser
 import time
 import wave
-import winsound
 from collections import deque
 from datetime import datetime
 from pathlib import Path
@@ -57,6 +56,7 @@ import internet
 import leave
 import lock
 import visits
+import clips
 import clocks
 import netspeed
 import more
@@ -67,6 +67,7 @@ import phone
 import pages
 import paired
 import picked
+import speaker
 import places
 import hearing
 import home
@@ -167,8 +168,7 @@ class Sfx:
 
     def play(self, name: str) -> None:
         if self.enabled:
-            winsound.PlaySound(str(SOUNDS / f"{name}.wav"),
-                               winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+            speaker.play(str(SOUNDS / f"{name}.wav"), log)
 
 
 REPEAT = re.compile(r"^(?:(?:can|could|will) you |please |sorry |wait )*(?:repeat|say)(?: (?:that|it|this|yourself|what you (?:just )?(?:said|were saying|told me)|"
@@ -375,7 +375,7 @@ TALK = re.compile(r"^(?:and |so |but )*(?:are you (?:(?:even|really|actually|a|a
                   r"marry|date|get (?:tired|bored|angry|jealous|hungry|scared|lonely)|have (?:feelings|friends|a (?:girlfriend|boyfriend|family|body|heart|soul|favou?rite\b.*))|beat me|be my friend|rap|whistle|wink|juggle|play (?:football|cricket|sports?)|think (?:for yourself|about me))\b(?! (?:chrome|youtube|spotify|this|that|the|my|it|a command|a program)\b)", re.I)
 
 
-class Buddy(Phone, showme.Show, paired.Paired, home.AtHome, lock.Lock, visits.Visitors, netspeed.NetSpeed, clocks.Clocks, picked.Picked, contacts.People, daily.Daily, yourvoice.YourVoice, more.More, internet.Internet, tabs.TabWork, Extras, Assistant):
+class Buddy(Phone, showme.Show, paired.Paired, home.AtHome, lock.Lock, visits.Visitors, netspeed.NetSpeed, clocks.Clocks, clips.Copied, picked.Picked, contacts.People, daily.Daily, yourvoice.YourVoice, more.More, internet.Internet, tabs.TabWork, Extras, Assistant):
     together = had_sheet = 0.0
     mic_elsewhere = cap_by_hand = False                    # another app has the microphone; you clicked him or pressed the key
     """Assistant + wake word + the notch + talking + the features in extras.py."""
@@ -573,7 +573,7 @@ class Buddy(Phone, showme.Show, paired.Paired, home.AtHome, lock.Lock, visits.Vi
                     log(f"Microphone not there yet: {type(e).__name__}: {e}")
                     self.mic_open.set()                       # the keys and clicks work without it
                 time.sleep(1)
-                if not self.voice.busy():                     # the list of microphones is only read when it starts
+                if not self.voice.busy() and speaker.forget():     # the list of microphones is only read when it starts
                     sd._terminate()
                     sd._initialize()
         else:
@@ -728,7 +728,7 @@ class Buddy(Phone, showme.Show, paired.Paired, home.AtHome, lock.Lock, visits.Vi
         except Exception:
             pass
         try:
-            if not self.voice.busy():
+            if not self.voice.busy() and speaker.forget():
                 sd._terminate()
                 sd._initialize()
             self.start_mic()
@@ -1676,6 +1676,9 @@ class Buddy(Phone, showme.Show, paired.Paired, home.AtHome, lock.Lock, visits.Vi
             return
         if self.clock_request(t):                             # the time elsewhere, "when it's 5 PM in London"
             log("Feature: world clock")
+            return
+        if self.clip_request(text, t):                        # "show my clipboard", "paste the second one"
+            log("Feature: clipboard")
             return
         if self.visits_request(t):                            # who unlocked the laptop, "remember my face"
             log("Feature: unlocks")
