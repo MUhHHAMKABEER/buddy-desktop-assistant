@@ -2,6 +2,7 @@
 
 The photos stay in a folder of your own on this laptop (not in OneDrive), are never sent anywhere, and are deleted after 7 days.
 "Stop taking photos when I unlock" switches it off; "delete the unlock photos" removes them at once.
+"Remember my face" teaches him who you are (faces.py); "that was Ali" names the person on a photo.
 """
 
 from __future__ import annotations
@@ -15,6 +16,8 @@ import time
 from ctypes import wintypes as wt
 from datetime import date, datetime, timedelta
 from pathlib import Path
+
+import faces
 
 FOLDER = Path.home() / ".buddy" / "visits"
 DAYS = 7
@@ -109,6 +112,7 @@ class Visits:
         self.list: list[dict] = got.get("list", [])
         self.logon: float = got.get("logon", 0.0)
         self.day = date.today()                                 # the one on the card
+        self.faces = faces.Faces(folder / "faces.json", log)
 
     def save(self) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -118,7 +122,7 @@ class Visits:
 
     def add(self, kind: str, at: float) -> dict:
         """Counted at once; the photo follows."""
-        one = {"at": at, "kind": kind, "photo": "", "face": None, "trouble": ""}
+        one = {"at": at, "kind": kind, "photo": "", "face": None, "trouble": "", "who": ""}
         with self.lock:
             self.list.append(one)
             self.save()
@@ -135,6 +139,21 @@ class Visits:
                 name = f"{datetime.fromtimestamp(one['at']):%Y-%m-%d_%H-%M-%S}.jpg"
                 Image.fromarray(seen, "RGB").save(self.folder / name, quality=88)
                 one["photo"] = name
+            self.save()
+
+    def name_all(self, only: dict | None = None) -> None:
+        """Whose face is on the photos: "me", a name, "?" for somebody he doesn't know, "" when nobody is known to him or no face is seen."""
+        import numpy as np
+        from PIL import Image
+        for one in [only] if only else list(self.list):
+            who = ""
+            if self.faces.people and one["photo"] and one["face"] and (p := self.path(one)):
+                with Image.open(p) as im:
+                    v = self.faces.look(np.asarray(im.convert("RGB")))
+                who = (self.faces.who(v)[0] or "?") if v is not None else ""
+            one["who"] = who
+        self.faces.rest()
+        with self.lock:
             self.save()
 
     def tidy(self, now: float | None = None, everything: bool = False) -> int:
@@ -167,24 +186,46 @@ def clock(at: float) -> str:
     return f"{datetime.fromtimestamp(at):%I:%M %p}".lstrip("0")
 
 
+def people(got: list[dict]) -> str:
+    """"7 times it was you, twice somebody I don't know." """
+    count: dict = {}
+    for x in got:
+        if who := x.get("who"):
+            count[who] = count.get(who, 0) + 1
+    if not count:
+        return ""
+    call = lambda w: "you" if w == "me" else "somebody I don't know" if w == "?" else w
+    if len(count) == 1 and sum(count.values()) == len(got):
+        who = call(next(iter(count)))
+        return f"It was {who}." if len(got) == 1 else f"It was {who} every time." if who != "somebody I don't know" else "Each time it was somebody I don't know."
+    times = lambda n: "once" if n == 1 else "twice" if n == 2 else f"{n} times"
+    order = sorted(count, key=lambda w: (w != "me", w == "?", -count[w]))
+    say = ", ".join(f"{times(count[w])} {'it was ' if not i else ''}{call(w)}" for i, w in enumerate(order))
+    rest = len(got) - sum(count.values())
+    return say[0].upper() + say[1:] + (f", and {times(rest)} I couldn't tell" if rest else "") + "."
+
+
 def said(got: list[dict], day: date, today: date) -> str:
     """"Yesterday your laptop was unlocked 9 times, from 8:10 AM to 11:40 PM." """
     name = "Today" if day == today else "Yesterday" if day == today - timedelta(days=1) else f"On {day:%A}"
     if not got:
         return f"{name} I haven't seen your laptop being unlocked." if day == today else f"{name} your laptop wasn't unlocked while I was running."
-    n, faces = len(got), sum(bool(x["face"]) for x in got)
+    n, seen = len(got), sum(bool(x["face"]) for x in got)
     say = f"{name} your laptop was unlocked {'once' if n == 1 else 'twice' if n == 2 else f'{n} times'}"
     say += f", at {clock(got[0]['at'])}." if n == 1 else f", from {clock(got[0]['at'])} to {clock(got[-1]['at'])}."
     if all(x["trouble"] == "camera covered" for x in got):
         return say + " The camera's cover was closed, so there are no photos."
-    if faces == n:
+    if who := people(got):
+        return f"{say} {who}"
+    if seen == n:
         return say + (" I have a photo of the person." if n == 1 else " I have a photo of the person each time.")
-    return say + f" I saw a face {'once' if faces == 1 else f'{faces} times' if faces else 'in none of them'}."
+    return say + f" I saw a face {'once' if seen == 1 else f'{seen} times' if seen else 'in none of them'}."
 
 
 class Visitors:
     """Part of Buddy (see extras.py)."""
     visits: Visits | None = None
+    visits_at = 0.0
 
     def start_visits(self) -> None:
         from assistant import log
@@ -230,6 +271,8 @@ class Visitors:
         try:
             seen, face, trouble = photograph(self.cfg.get("camera", ""), self.visits.log)
             self.visits.picture(one, seen, face, trouble)
+            if face and self.visits.faces.people:
+                self.visits.name_all(one)
             self.visits.log(f"Unlocked ({one['kind']}): " + (trouble or ("photo with a face" if face else "photo, no face seen")))
         except Exception as e:
             self.visits.log(f"Unlocked, but no photo: {type(e).__name__}: {e}")
@@ -246,7 +289,9 @@ class Visitors:
             v.day = day
             self.ui.set(sheet=self.visits_data())
         days = [today - timedelta(days=i) for i in range(DAYS - 1, -1, -1)]
-        got = [dict(x, file=v.path(x)) for x in v.of(v.day)]
+        call = {"me": "You", "?": "Unknown", "": ""}
+        got = [dict(x, file=v.path(x), name=call.get(x.get("who", ""), x.get("who", ""))) for x in v.of(v.day)]
+        self.visits_at = time.time()                            # "that was Ali" is about this card
         return {"title": "Unlocks", "rows": [], "buttons": [], "stay": 60,
                 "visits": {"day": v.day, "today": today, "days": [(d, len(v.of(d)), lambda d=d: choose(d)) for d in days], "list": got[::-1], "off": not self.mem.get("unlock_photos", True),
                            "all": lambda: os.startfile(v.folder)}}
@@ -268,6 +313,14 @@ class Visitors:
                 n = self.visits.tidy(everything=True)
                 self.reply(f"Done. {n} photo{'s' * (n != 1)} deleted.", follow_up=True)
             self.ask_first("Delete all unlock photos for good?", go)
+        elif faces.LEARN.fullmatch(t):
+            self.background("Look at me for a moment...", lambda: self._learn_face("me"))
+        elif m := faces.FORGET.fullmatch(t):
+            n = self.visits.faces.forget(None if m["all"] else "me" if m["my"] else m["who"])
+            self.visits.name_all()
+            self.reply("Okay, forgotten." if n else "I don't have that face.", follow_up=True)
+        elif (m := faces.THAT.fullmatch(t)) and (time.time() - self.visits_at < 180 or "unlocked" in t or "used" in t or "person" in t or "face" in t):
+            return self._name_photo("me" if m["me"] else m["who"].title())
         elif m := SHOW.fullmatch(t):
             word, today = next((x for x in m.groupdict().values() if x), ""), date.today()
             self.visits.day = today - timedelta(days=word == "yesterday")
@@ -276,6 +329,64 @@ class Visitors:
         else:
             return False
         return True
+
+    def _learn_face(self, name: str, seconds: float = 7.0, make=None) -> None:
+        """Some looks at whoever sits there. Nothing but 128 numbers for each look is kept."""
+        import eye
+        import numpy as np
+        f, marks, end, camera, at = self.visits.faces, [], time.time() + seconds, None, 0.0
+        try:
+            while camera is None:
+                try:
+                    camera = (make or eye.Camera)(self.cfg.get("camera", ""))
+                except OSError:
+                    if time.time() > end:
+                        return self.reply("I can't reach the camera right now. Try again in a moment.", mood="sad", follow_up=True)
+                    time.sleep(0.5)
+            end = time.time() + seconds
+            while time.time() < end and len(marks) < 10:
+                seen = camera.read(True, colour=True)
+                if seen is None or time.time() - at < 0.3 or int(seen[::16, ::16].max()) < 45:
+                    continue
+                at = time.time()
+                if (v := f.look(seen)) is not None:
+                    marks.append(v)
+        finally:
+            if camera:
+                camera.close()
+        if marks:                                                # someone walking past doesn't count
+            m = np.mean(marks, axis=0)
+            marks = [v for v in marks if float(v @ m / np.linalg.norm(m)) > 0.6]
+        if len(marks) < 4:
+            f.rest()
+            return self.reply("I couldn't see your face well. Sit in front of the camera with some light, and say it again.", mood="sad", follow_up=True)
+        f.learn(name, marks)
+        self.visits.log(f"Faces: one learned, {len(marks)} looks")
+        self.visits.name_all()
+        self.reply("Got it. From now on I can tell if it was you who unlocked the laptop.", mood="happy", follow_up=True)
+
+    def _name_photo(self, name: str) -> bool:
+        """The newest photo of that day with somebody he doesn't know. He asks first: a wrong name would stay."""
+        v = self.visits
+        got = [x for x in v.of(v.day)[::-1] if x["photo"] and x["face"] and v.path(x)]
+        one = next((x for x in got if x.get("who") in ("?", "", None)), got[0] if len(got) == 1 else None)
+        if one is None:
+            return False                                         # then it wasn't about a photo
+        self.ask_first(f"Is the person at {clock(one['at'])} {'you' if name == 'me' else name}?", lambda: self._named(one, name))
+        return True
+
+    def _named(self, one: dict, name: str) -> None:
+        import numpy as np
+        from PIL import Image
+        v = self.visits
+        with Image.open(v.path(one)) as im:
+            mark = v.faces.look(np.asarray(im.convert("RGB")))
+        if mark is None:
+            return self.reply("The face on that photo isn't clear enough.", mood="sad", follow_up=True)
+        v.faces.learn(name, [mark])
+        v.name_all()
+        self.ui.set(sheet=self.visits_data())
+        self.reply(f"Okay, the person at {clock(one['at'])} is {'you' if name == 'me' else name}.", follow_up=True)
 
     def _visits_tick(self, now: datetime) -> None:
         """Once a day, at the first quiet moment: the day before."""

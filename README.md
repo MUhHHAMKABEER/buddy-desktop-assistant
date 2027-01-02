@@ -32,6 +32,7 @@ talk over him. It runs on an ordinary laptop with no graphics card.
 | "Skip forward 30 seconds", "go to 2:30" | Moves in the video or song that plays |
 | "Lock it", "lock it in five minutes" | Locks the laptop, now or later |
 | "Who used my laptop?" | One camera photo each time it is unlocked, kept 7 days on the laptop. Off until you switch it on |
+| "Remember my face", "that was Ali" | Then the unlock photos say who it was. Only numbers made from a face are kept, on the laptop. A guess, not a lock |
 | "What does this mean?" | Explains the words you marked with the mouse, or copied |
 | "Show me the mirror", "what is connected?" | A quick look at yourself; your Bluetooth devices and their battery |
 | "What's new?", "version history" | Every update has a name and a number |
@@ -75,5 +76,5 @@ guarantee: watch him while he works.
 ## Built with
 
 [faster-whisper](https://github.com/SYSTRAN/faster-whisper), [Vosk](https://alphacephei.com/vosk/), Pillow, Win32 and Groq. Optional models:
-[YuNet](https://github.com/opencv/opencv_zoo) (MIT) and [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ResNet34-LM (CC BY 4.0). The
+[YuNet](https://github.com/opencv/opencv_zoo) (MIT), [SFace](https://huggingface.co/opencv/face_recognition_sface) (Apache 2.0) and [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ResNet34-LM (CC BY 4.0). The
 earlier desktop figure is still in `robot-character`.
