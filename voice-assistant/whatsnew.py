@@ -7,7 +7,9 @@ Kept in memory.json: told = the newest number you were shown, news_from = where 
 import versions
 
 GUIDE = [
-    {"n": 11, "sign": "\ue80f", "name": "Open me", "lines": ["Rest the mouse on me: your song, your week, your shelf and your screenshots."], "short": "Rest the mouse on me", "say": ["Open the notch"]},
+    {"n": 12, "sign": "\ue9e9", "name": "Control panel", "lines": ["Click the circle on my left. Song, week, files, and tabs for everything else."], "short": "The circle on my left", "say": ["Open the notch"]},
+    {"n": 12, "sign": "\ue768", "name": "Move in a video", "lines": ["Pull the line in the control panel, or say: skip forward 30 seconds."], "short": "\u201cRewind\u201d, \u201cgo to 2:30\u201d", "say": []},
+    {"n": 12, "sign": "\ue72e", "name": "Lock", "lines": ["Say: lock it. Or: lock it in five minutes."], "short": "\u201cLock it\u201d", "say": []},
     {"n": 11, "sign": "\ue91b", "name": "New things peek out", "lines": ["A new screenshot, song or download shows for a moment. Pull it into a chat."], "short": "Pull a screenshot into a chat", "say": []},
     {"n": 11, "sign": "\ue8d2", "name": "Marked text", "lines": ["Mark words with the mouse and ask me: what does this mean?"], "short": "\u201cWhat does this mean?\u201d", "say": []},
     {"n": 11, "sign": "\ue722", "name": "Mirror", "lines": ["A quick look at yourself. Nothing is saved."], "short": "\u201cShow me the mirror\u201d", "say": ["Show me the mirror"]},

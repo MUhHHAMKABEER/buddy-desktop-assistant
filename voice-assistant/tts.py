@@ -196,7 +196,7 @@ class Voice:
         self.bars = (0.0,) * 4                                   # what he sounds like this moment, for the notch
         self.lock = threading.Lock()
         self.urdu = urdu.UrduVoice(log)
-        self.gen, self.speaking, self.quiet_until, self.gaps, self.soft = 0, False, 0.0, 0, -1
+        self.gen, self.speaking, self.quiet_until, self.gaps, self.soft = 0, False, 0.0, 0, (-1, 0.0)
         threading.Thread(target=self._load, daemon=True).start()
 
     def _open(self, name: str):
@@ -321,7 +321,7 @@ class Voice:
         def prepare() -> None:
             try:
                 for piece in self.pieces(text):
-                    if mine != self.gen:
+                    if mine != self.gen and self.soft[0] != mine:      # (a little more is needed to fade out with)
                         break
                     ready.put(piece)
             except Exception as e:
@@ -343,22 +343,22 @@ class Voice:
             shape = Bars()
             try:
                 with sd.OutputStream(samplerate=rate, channels=1, dtype="float32") as out:
-                    a = louder(np.concatenate(first), float(self.cfg.get("voice_volume", 1.8)))
+                    volume, rest = float(self.cfg.get("voice_volume", 1.8)), None
+                    a = louder(np.concatenate(first), volume)
                     while mine == self.gen:
                         for k in range(0, len(a), 1024):          # small steps, so he can be cut off at any moment
                             if mine != self.gen:
-                                rest = a[k:k + int(rate * 0.3)]
-                                if self.soft == mine and len(rest):          # you started talking: fade out, don't snap off
-                                    out.write((rest * np.linspace(1, 0, len(rest), dtype=np.float32) ** 2).reshape(-1, 1))
-                                else:
-                                    out.abort()
+                                rest = a[k:]
                                 break
                             self.bars = shape.of(a[k:k + 1024], rate, 0.01)
                             if out.write(a[k:k + 1024].reshape(-1, 1)):
                                 self.gaps += 1
-                        if item is None or (item := ready.get()) is None:
+                        if rest is not None or item is None or (item := ready.get()) is None:
                             break
-                        a = louder(item[0], float(self.cfg.get("voice_volume", 1.8)))
+                        a = louder(item[0], volume)
+                        rest = a if mine != self.gen else None
+                    if rest is not None:
+                        self._fade(out, rest, ready, rate, volume, mine)
             except Exception as e:
                 self.log(f"Voice failed: {type(e).__name__}: {e}")
         self.bars = (0.0,) * 4
@@ -370,12 +370,34 @@ class Voice:
         self.quiet_until = time.time() + 0.6
         self.on_done()
 
-    def hush(self) -> None:
-        """Stop, but gently."""
-        self.soft = self.gen
-        self.stop()
+    def _fade(self, out, rest: np.ndarray, ready: queue.Queue, rate: int, volume: float, mine: int) -> None:
+        """He goes on with his word while he gets quieter, as people do when someone else begins."""
+        need, end = int(rate * self.soft[1]) if self.soft[0] == mine else 0, time.time() + 0.25
+        parts, have = [rest], len(rest)
+        while have < need and time.time() < end:               # his voice comes in small pieces: one is too short to fade in
+            try:
+                item = ready.get(timeout=0.05)
+            except queue.Empty:
+                continue
+            if item is None:
+                break
+            parts.append(louder(item[0], volume))
+            have += len(item[0])
+        self.soft = (-1, 0.0) if self.soft[0] == mine else self.soft           # enough made
+        rest = np.concatenate(parts)[:need]
+        if not len(rest):
+            out.abort()
+            return
+        t = np.linspace(0, 1, len(rest), dtype=np.float32)
+        out.write((rest * (0.5 + 0.5 * np.cos(np.pi * t)) ** 1.4).astype(np.float32).reshape(-1, 1))
 
-    def stop(self) -> None:
+    def hush(self) -> None:
+        """You start talking: he trails off quickly, but not suddenly."""
+        self.stop(0.55)
+
+    def stop(self, fade: float = 0.22) -> None:
+        """"Stop", a click: almost at once, without a hard edge."""
+        self.soft = self.gen, fade
         self.gen += 1
         self.speaking, self.quiet_until = False, 0.0
 

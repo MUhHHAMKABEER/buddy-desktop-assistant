@@ -47,7 +47,7 @@ Never on the black notch itself, on words or on white. No bluish greys.
 | Line | listening, thinking, a one-line answer | 460 x 36 | corners; eyes, words, sound bars (listening, speaking) or dots (working) |
 | Card | a longer answer | 460 x as needed (10 lines at most) | eyes pill, what you said, answer |
 | Ask | a yes/no question | 460 x as needed | card plus "Not now" and "Yes" |
-| Panel | the mouse rests on him for 2 s without a click, or hovers with Left Ctrl held; "open the notch" | 560 x 176, 274 with files | see The open notch |
+| Panel | a click on the circle on his left, or hovering with Left Ctrl held | 560 x as needed | see The control panel |
 | Peek | something new: a song 4 s, a screenshot or a download 7 s, something that starts within 5 minutes 20 s | 400 x 66 | its picture, name 16, one grey line 11, eyes, what you can do with it |
 
 - The status ring is the Wi-Fi button: the notch never opens under the mouse there, the ring's unlit parts brighten, and a click
@@ -148,13 +148,23 @@ Each: name 16, one grey line 11, dot number (step 5), a black pill with sign and
 - Only measured things get a number. Activity: how long the laptop was on and awake today (Windows' own record), against the same hour on earlier days.
   Energy: the laptop's battery. Sleep, heart rate and stress show two dashes and "coming soon" until something measures them.
 
-## The open notch (same letters and tiles as Activity)
-560 wide. Strip: time, microphone, sleep, mirror, eyes in the middle, ring. Then tiles on black, 6 apart:
-- Song (left): cover 94, name 16, who 11, a line for how far it is with both times in 10, back / pause / next, Lyrics. Nothing plays: "Ready" and four quick buttons.
+## The control panel (same letters and tiles as Activity)
+Opens with a click on a circle on his left: the twin of the last-app circle on his right (26 across, hidden until the mouse is within 60, three sliders as its sign).
+The middle of the notch never opens under the mouse, however long it rests there: it is for looking through. The ring stays the Wi-Fi button, one click.
+560 wide, always whole. Strip: time, microphone, sleep, mirror, eyes, ring. Under it the tabs: Control, Activity, Money, Prayers, Timer, To do, News. Words in
+semibold 12 grey, 28 high; the chosen one black on white. Every tab shows the same card he shows when asked, without a word. It opens on Control.
+It closes 300 ms after the mouse has left, never while a button is held. A double click on the circle presses nothing under it.
+Control:
+- Song (left): cover 94, name 16, who 11, a line for how far it is with both times in 10, then back / 10 s back / pause / 10 s on / next, lyrics. What the
+  player doesn't allow isn't there. The line: under the mouse 5 thick with a round 12 grip; a click or a pull jumps there, on letting go.
+  Nothing plays: "Ready" and four quick buttons.
 - Week (right, 214): month 16, the chosen day's name 11, seven days from today, numbers in dots (step 1.5), the chosen one black on a white circle, a small dot
   under days that have something. Below it the next thing of that day with its time; "Join" in green from 15 minutes before, only for Meet, Zoom, Teams and Webex links.
 - Shelf (3) and Screenshots (4): only when there is something. Click opens, pulling takes the file along. A program is never started, only shown in its folder.
-- Left alone it closes 300 ms after the mouse leaves. A click that was meant for what lies behind him never opens him.
+
+## How he stops talking
+Never with a hard edge. You start talking, or call his name: he goes on with his word for 0.55 s while he gets quieter, on a smooth curve, to nothing.
+"Stop", "bye" or a click: the same in 0.22 s. Nothing new is said in that time.
 
 ## Peek
 Left the picture (46 high), then name and grey line, eyes, right one button (copy, Join) or the moving bars of a song. Waits while the mouse is on it.

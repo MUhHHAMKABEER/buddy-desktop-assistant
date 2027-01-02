@@ -24,6 +24,7 @@ class Desk:
         self.on_change, self.log = on_change, log
         self.state: dict = {}
         self.read_at = 0.0
+        self.moved = (0.0, 0.0, 0.0)                            # jumped: until when to trust that, when, to which second
         self.proc, self.lock = None, threading.Lock()
         self.lyrics_on, self.lyrics, self.lyrics_for = False, [], None
 
@@ -41,6 +42,11 @@ class Desk:
                 self.proc.stdin.flush()
                 self.state = json.loads(self.proc.stdout.readline())
                 self.read_at = time.time()
+                until, since, to = self.moved
+                if self.read_at < until:                        # the player tells its new place a moment later
+                    at = to + (self.read_at - since if self.state.get("playing") else 0)
+                    if abs(float(self.state.get("position") or 0) - at) > 3:
+                        self.state["position"] = at
             except (OSError, ValueError):
                 self.state = {}
             finally:
@@ -62,6 +68,21 @@ class Desk:
             if self.lyrics_on:
                 self._load_lyrics()
             time.sleep(0.6 if now else 5)
+
+    def position(self) -> float:
+        """The second it is at now."""
+        s = self.state
+        return float(s.get("position") or 0) + (time.time() - self.read_at if s.get("playing") else 0)
+
+    def seek(self, to: float) -> bool:
+        """Jumps to that second. False when the player doesn't allow it or nothing plays."""
+        length = float(self.state.get("length") or 0)
+        if not self.state.get("title") or not self.state.get("canseek") or length < 5:
+            return False
+        to = max(0.0, min(length - 1, to))
+        self.moved = time.time() + 2.5, time.time(), to
+        self.ask(f"seek {round(to)}")
+        return True
 
     def pause(self) -> None:
         """Pauses what the browser plays right now."""

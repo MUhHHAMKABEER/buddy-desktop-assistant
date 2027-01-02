@@ -28,6 +28,9 @@ talk over him. It runs on an ordinary laptop with no graphics card.
 | "Continue where I left off" | Brings back the apps, folders and pages you had open |
 | "When is the next prayer?", "I spent 500 on lunch", "wake me at 5" | Prayer times, money, an alarm, packing lists, deadlines |
 | "Open the notch", "show my week" | The song with its cover, your next seven days, your shelf and newest screenshots. Pull a file out into any app |
+| Click the circle beside him | The control panel: song, week, files, activity, money, prayers, timer, to-do list and news, each in a tab |
+| "Skip forward 30 seconds", "go to 2:30" | Moves in the video or song that plays |
+| "Lock it", "lock it in five minutes" | Locks the laptop, now or later |
 | "What does this mean?" | Explains the words you marked with the mouse, or copied |
 | "Show me the mirror", "what is connected?" | A quick look at yourself; your Bluetooth devices and their battery |
 | "What's new?", "version history" | Every update has a name and a number |

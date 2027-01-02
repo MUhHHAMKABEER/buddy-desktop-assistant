@@ -494,7 +494,7 @@ class NotchWindow:
 
     def __init__(self, buddy, cfg: dict, battery, log=print) -> None:
         self.b, self.battery_state, self.log = buddy, battery, log
-        self.camera, self.home_rest = cfg.get("camera", ""), bool(cfg.get("open_on_rest", True))
+        self.camera = cfg.get("camera", "")
         self.s = user32.GetDpiForSystem() / 96
         self.eye_colour = EYES.get(str(cfg.get("eyes", "white")).lower(), WHITE)
         animations = wt.BOOL(True)
@@ -542,7 +542,10 @@ class NotchWindow:
         self.level, self.level_until = None, 0.0
         self.peek, self.peek_id, self.peek_until = None, 0, 0.0  # something new for a moment: a song, a screenshot, a file, a meeting
         self.empty_home, self.mirror = home.Home(self.b), None
-        self.still = (0, 0, 0.0, False)                        # the mouse resting on him: where, since when, clicked there
+        self.tab, self.tab_sheet, self.tab_id = "home", None, 0        # the control panel: which tab, what it shows
+        self.opened, self.entered = 0.0, False                 # when a click opened it, and whether the mouse has been on it since
+        self.sought = (0.0, 0.0)
+        self.seeking = None                                    # the place on the song's line under the mouse, 0 to 1, while you hold it
         self.link, self.link_until = None, 0.0                 # what just connected by Bluetooth: (kind, battery)
         self.prompter = None                                  # {"img", "at", "speed"} while a script is scrolling
         self.wear, self.glass = None, False
@@ -564,6 +567,7 @@ class NotchWindow:
         self.left = hud.LeftNotch(self, bool(cfg.get("left_notch", True)))
         self.signals = signals.Signals(lambda kind, value: self.set(hud=(kind, value)), log)
         self.app = bubble.AppBubble(self, bool(cfg.get("recent_app", True)))
+        self.knob = bubble.PanelBubble(self, bool(cfg.get("open_notch", True)) and bool(cfg.get("recent_app", True)))
         self.phone = phonecard.PhoneCard(self)
         self.recent, self.back_to = windows.Recent(), None    # the window you were in before this one
         self.hole, self.stretch, self.hole_at = Spring(0), (Spring(0), Spring(0)), (0.0, 0.0)
@@ -678,15 +682,23 @@ class NotchWindow:
         (sx, sy), (cw, ch) = self.place, size
         return 0 if sx < 0 else w - cw if sx > 0 else (w - cw) // 2, h - ch if sy > 0 else (h - ch) // 2 if sx and not sy else 0
 
-    def beside(self, size: float, gap: float) -> tuple[float, float, int, int]:
-        """The middle of a small round thing next to him, and which way it comes out from under him."""
+    def beside(self, size: float, gap: float, left: bool = False) -> tuple[float, float, int, int]:
+        """The middle of a small round thing next to him, and which way it comes out from under him. `left`: the one on his other side."""
         x0, y0, x1, y1 = self.box
         area, free = self._area(), gap + (0 if self.floating else self.px(EAR)) + size / 2
         if self.upright:
             down = y1 + free + size / 2 < area[3]
+            if left and (y0 - free - size / 2 > area[1] if down else y1 + free + size / 2 < area[3]):
+                down = not down
+            elif left:                                         # no room there: further out on the same side
+                free += size + gap
             return (x0 + x1) / 2, y1 + free if down else y0 - free, 0, 1 if down else -1
         line = y1 - self.px(REST[1]) / 2 if self.place[1] > 0 else y0 + self.px(REST[1]) / 2
         right = self.place[0] <= 0 and x1 + free + size / 2 < area[2]
+        if left and (x0 - free - size / 2 > area[0] and self.place[0] >= 0 if right else self.place[0] <= 0 and x1 + free + size / 2 < area[2]):
+            right = not right
+        elif left:
+            free += size + gap
         return x1 + free if right else x0 - free, line, 1 if right else -1, 0
 
     def clear(self, right: bool, h: int) -> int:
@@ -760,6 +772,9 @@ class NotchWindow:
             if msg == 0x0233:                                  # files dropped on him
                 self._dropped(wp)
                 return 0
+            if msg == 0x0200 and self.seeking is not None and wp & 1:
+                self.seeking = self._on_line(lp)
+                return 0
             if msg == 0x0200 and self.grab and wp & 1 and self._drag():
                 return 0
             if msg == 0x0200:                                  # WM_MOUSEMOVE
@@ -780,13 +795,19 @@ class NotchWindow:
                 at = wt.POINT()
                 GetCursorPos(ctypes.byref(at))
                 self.grab = [at.x, at.y, self.box, False]
+                self.seeking = self._on_line(lp) if self.pressed == "seek" else None
                 SetCapture(self.layer.hwnd)
                 return 0
             if msg == 0x0202:                                  # left button up
                 ReleaseCapture()
                 action, self.pressed = self._hit(lp), None
                 grab, self.grab = self.grab, None
-                if grab and grab[3]:
+                if self.seeking is not None:                   # let go of the song's line: play from there
+                    part, self.seeking = self._on_line(lp), None
+                    self.sheet_until = time.time() + 20
+                    self.sought = time.time() + 1.5, part      # shown there at once, the player follows
+                    self.b.jobs.put(("call", None, lambda: self.b.media(part)))
+                elif grab and grab[3]:
                     self._drop()
                 else:
                     self._click(action)
@@ -861,27 +882,44 @@ class NotchWindow:
         else:
             self.goo.let_go()
 
-    def _rested_on(self, now: float) -> None:
-        """The mouse lies still on him for two seconds, without a click: he opens. A click there was meant for what is behind him."""
-        at = wt.POINT()
+    def _on_line(self, lp: int) -> float:
+        """Where on the song's line that is, 0 to 1."""
+        x = ctypes.c_short(lp & 0xFFFF).value
+        for (x0, _, x1, _), action in self.hits:
+            if action == "seek":
+                pad = self.px(home.SEEK_PAD)
+                return max(0.0, min(1.0, (x - x0 - pad) / max(1, x1 - x0 - 2 * pad)))
+        return self.seeking or 0.0
+
+    def open_panel(self, tab: str = "home") -> None:
+        """The control panel, from the circle on the left: a click opens it, another one closes it."""
+        now = time.time()
+        if self.panel or (self.sheet and self.sheet.get("home")):
+            self.panel = self.hover = False
+            self.b.ui.set(sheet=None)
+        elif self.b.state not in ("idle", "sleep") or self.bubble:
+            self.b.ui.set(sheet={"title": "Home", "home": True, "rows": [], "buttons": []})
+        else:
+            self.sheet, self.panel, self.hover, self.hover_t = None, True, True, now
+            self.opened, self.entered = now, False
+            self._turn_to(tab)
+
+    def _turn_to(self, tab: str) -> None:
+        self.tab, self.tab_sheet, self.tab_id = tab, None, self.tab_id + 1
+        if tab != "home":
+            self.b.jobs.put(("call", None, lambda: self.b.ui.set(tab=(tab, self.b.tab_sheet(tab)))))
+
+    def _left_him(self, now: float) -> None:
+        """Closes the panel when the mouse is gone; Windows doesn't always tell."""
+        if not self.panel or self.grab:
+            return
+        at, pad = wt.POINT(), self.px(8)
         GetCursorPos(ctypes.byref(at))
         x0, y0, x1, y1 = self.box
-        inside, pad = x0 <= at.x < x1 and y0 <= at.y < y1, self.px(8)
-        if self.panel and not (x0 - pad <= at.x < x1 + pad and y0 - pad <= at.y < y1 + pad) and self.hover:
-            self.hover, self.hover_t = False, now              # he opened by himself, so Windows doesn't tell him that you left
-        x, y, since, clicked = self.still
-        if not inside:
-            self.still = (at.x, at.y, now, False)
-            return
-        clicked = clicked or bool(GetAsyncKeyState(1) & 0x8000)
-        if abs(at.x - x) + abs(at.y - y) > 2:
-            self.still = (at.x, at.y, now, clicked)
-        else:
-            self.still = (x, y, since, clicked)
-            if now - since > 2 and not clicked and not self.panel and not self.goo.on and self.home_rest:
-                self.panel = self.hover = True
-                self.hover_t = now
-                self.still = (x, y, now, True)                 # once, until the mouse has left
+        if x0 - pad <= at.x < x1 + pad and y0 - pad <= at.y < y1 + pad:
+            self.entered = self.hover = True                   # on him, whatever Windows said last
+        elif self.hover and (self.entered or now - self.opened > 3):
+            self.hover, self.hover_t = False, now
 
     def _hand_box(self) -> tuple:
         w, h = self.wsp.x / 2, self.hsp.x / 2
@@ -899,6 +937,8 @@ class NotchWindow:
             self.b.jobs.put(("call", None, lambda: self.b.dropped(paths)))
 
     def _click(self, action) -> None:
+        if time.time() - self.opened < 0.4:                    # the second half of a double click on the circle that opened it
+            return
         if action == "listen":
             self.panel = False
             self.b.poke()
@@ -918,11 +958,18 @@ class NotchWindow:
                              else (home.copy_file(what), self.b.ui.set(level=("Copied. Paste it anywhere", None)))))
         elif isinstance(action, tuple) and action[0] == "day":
             self._home().choose(action[1])
-        elif isinstance(action, tuple) and action[1] in ("next song", "previous song", "pause") and hasattr(self.b, "media"):
+        elif isinstance(action, tuple) and action[1] in ("next song", "previous song", "pause", "back 10 seconds", "forward 10 seconds") and hasattr(self.b, "media"):
             self.b.jobs.put(("call", None, lambda: self.b.media(action[1])))
         elif action == "mirror":
             self.panel = self.hover = False
             self.b.ui.set(sheet={"title": "Mirror", "mirror": True, "rows": [], "buttons": [], "stay": 60})
+        elif isinstance(action, tuple) and action[0] == "tab":
+            if self.sheet:                                     # asked for by voice: from here on it is the panel
+                self.sheet, self.panel, self.hover, self.hover_t, self.entered = None, True, True, time.time(), True
+            self._turn_to(action[1])
+        elif action == "more" and self.panel and self.tab_sheet:
+            self.tab_sheet["page"] = self.tab_sheet.get("page", 0) + 1
+            self.tab_id += 1
         elif action == "more" and self.sheet:
             self.sheet["page"] = self.sheet.get("page", 0) + 1
             self.sheet_id += 1
@@ -1004,7 +1051,8 @@ class NotchWindow:
         if self.mood == "think":
             return "line", None, "Working on it"
         if self.panel:
-            return "panel", None, self._home_words()
+            timer = self.b.timer_now() if self.tab == "timer" and hasattr(self.b, "timer_now") else None
+            return "panel", None, ("home", *self._home_words()) if self.tab == "home" else (self.tab, self.tab_id, timer and (round(timer["left"]), timer["paused"], timer["total"]))
         lyric = self.b.desk.lyric() if hasattr(self.b, "desk") else None
         if lyric:
             return "line", None, lyric
@@ -1023,7 +1071,7 @@ class NotchWindow:
         if name == "sheet" and isinstance(words, tuple):       # a timer: only its number changes
             return words[0]
         if name == "panel":
-            return None
+            return words[0]
         return words[0] if name == "level" and words[1] is not None else words
 
     def _played(self) -> float | None:
@@ -1038,6 +1086,11 @@ class NotchWindow:
     def _home(self):
         return getattr(self.b, "home", None) or self.empty_home
 
+    def _can(self) -> tuple:
+        """(jump, previous, next): what the player allows."""
+        s = getattr(getattr(self.b, "desk", None), "state", None) or {}
+        return bool(s.get("canseek")), s.get("canprevious", True), s.get("cannext", True)
+
     def _home_words(self) -> tuple:
         """What plays (name, who, playing, lyrics shown), the second it is at and how long it is, and whether anything else changed."""
         desk = getattr(self.b, "desk", None)
@@ -1045,7 +1098,9 @@ class NotchWindow:
         s, part = desk.state if song else {}, self._played() if song and song[2] else None
         length = float(s.get("length") or 0) if song else 0.0
         at = part * length if part is not None else min(length, float(s.get("position") or 0)) if song and 5 < length < 86400 else None
-        return song and (*song, desk.lyrics_on), None if at is None else int(at), round(length), self._home().seen
+        if song and length and (self.seeking is not None or time.time() < self.sought[0]):
+            at = length * (self.seeking if self.seeking is not None else self.sought[1])
+        return song and (*song, desk.lyrics_on), None if at is None else int(at), round(length), (self._home().seen, self._can())
 
     def _fits(self, words: str) -> bool:
         return "\n" not in words and font("seguisb.ttf", self.px(13)).getlength(words) <= self.px(LINE[0] - LEFT - RIGHT - 84)
@@ -1213,8 +1268,15 @@ class NotchWindow:
             return self._sheet(over, pressed)
 
         if name == "panel":
-            song, at, long, _ = words
-            c = home.draw(P, self._home(), song, at, long, over, pressed, P(46), datetime.now())
+            if words[0] == "home":
+                _, song, at, long, _ = words
+                c = home.draw(P, self._home(), song, at, long, over, pressed, P(4), datetime.now(), self._can())
+            elif self.tab_sheet:
+                c = self._sheet(over, pressed, self.tab_sheet, home.WIDE)
+            else:                                              # a moment, until it is read
+                c = {"img": Image.new("RGB", (P(home.WIDE), P(150)), BLACK), "w": P(home.WIDE), "h": P(150), "r": P(OPEN_R), "hits": []}
+                ImageDraw.Draw(c["img"]).text((c["w"] / 2, P(66)), "One moment\u2026", font=font("segoeui.ttf", P(11)), fill=SECOND, anchor="mm")
+            c = home.with_tabs(P, c, words[0], over, pressed, P(46))
             d = ImageDraw.Draw(c["img"])
             for action, glyph, x in (("listen", MIC, LEFT + 8), ("sleep", MOON, LEFT + 46), ("mirror", home.CAMERA, LEFT + 84)):
                 box = (P(x), P(8), P(x + 30), P(38))
@@ -1262,27 +1324,29 @@ class NotchWindow:
                 right = box[0] - P(8)
         return {"img": img, "w": w, "h": h, "r": P(OPEN_R), "eyes": (P(54), P(42), BLACK), "hits": hits}
 
-    def _sheet(self, over, pressed) -> dict:
-        """A list: a title, rows you can click, and buttons underneath."""
-        P, sheet, w = self.px, self.sheet, self.px(OPEN_W)
+    def _sheet(self, over, pressed, sheet: dict | None = None, wide: int = OPEN_W) -> dict:
+        """A list: a title, rows you can click, and buttons underneath. With a sheet of its own it is a tab of the control panel."""
+        flat = sheet is not None
+        P, sheet, w = self.px, sheet or self.sheet, self.px(wide)
         if sheet.get("timer"):
             return cards.timer(P, self.b.timer_now() or {"left": 0, "total": 1, "label": "", "paused": False}, sheet["do"], over, pressed)
         if sheet.get("activity"):
-            return cards.tiles(P, sheet["activity"], self.battery, sheet.get("health"))
+            return cards.tiles(P, sheet["activity"], self.battery, sheet.get("health"), wide)
         if sheet.get("money"):
-            return cards.money(P, sheet["money"], sheet["do"], over, pressed)
+            return cards.money(P, sheet["money"], sheet["do"], over, pressed, wide)
         if sheet.get("prayers"):
-            return cards.prayers(P, sheet["prayers"])
+            return cards.prayers(P, sheet["prayers"], wide)
         if sheet.get("networks") is not None:
             return cards.networks(P, sheet, over, pressed)
         if sheet.get("home"):
             song, at, long, _ = self._home_words()
-            c = home.draw(P, self._home(), song, at, long, over, pressed, P(8), datetime.now())
+            c = home.draw(P, self._home(), song, at, long, over, pressed, P(4), datetime.now(), self._can())
+            c = home.with_tabs(P, c, "home", over, pressed, P(2))
             return {**c, "eyes": (c["w"] / 2, -P(12), BLACK), "mark_at": c["w"] / 2 + P(60)}
         if sheet.get("mirror"):
             return home.mirror_card(P, sheet)
         if sheet.get("guide"):
-            return cards.guide(P, sheet, over, pressed)
+            return cards.guide(P, sheet, over, pressed, wide, flat)
         if sheet.get("tiles"):
             return self._tiles(over, pressed)
         face, bold = font("segoeui.ttf", P(13)), font("seguisb.ttf", P(12))
@@ -1309,9 +1373,10 @@ class NotchWindow:
         img = Image.new("RGB", (w, h), BLACK)
         d = ImageDraw.Draw(img)
         rounded(img, (P(8), P(8), w - P(8), h - P(8)), P(18), CARD)
-        rounded(img, (P(16), P(16), P(80), P(56)), P(20), BLACK, RIM)
-        title_face = font("seguisb.ttf", P(14))
-        d.text((P(94), P(36)), clip(sheet["title"], title_face, w - P(118)), font=title_face, fill=WHITE, anchor="lm")
+        if not flat:
+            rounded(img, (P(16), P(16), P(80), P(56)), P(20), BLACK, RIM)
+        title_face = font("segoeui.ttf", P(16)) if flat else font("seguisb.ttf", P(14))
+        d.text((P(22 if flat else 94), P(36)), clip(sheet["title"], title_face, w - P(118)), font=title_face, fill=WHITE, anchor="lm")
         hits, y = [], top
         for n, (words, action, ticked, first) in enumerate(lines):
             y += gap if first and n else 0
@@ -1342,7 +1407,7 @@ class NotchWindow:
         if more > 0:
             d.text((P(22), y + P(10)), f"Page {page + 1} of {pages}", font=font("segoeui.ttf", P(12)), fill=SECOND, anchor="lm")
         right = w - P(16)
-        for label, action in [("Close", "close")] + ([("More", "more")] if pages > 1 else []) + list(sheet["buttons"])[::-1]:
+        for label, action in ([] if flat else [("Close", "close")]) + ([("More", "more")] if pages > 1 else []) + list(sheet["buttons"])[::-1]:
             box = (right - int(bold.getlength(label)) - P(28), h - P(46), right, h - P(16))
             rounded(img, box, P(15), PRESSED if pressed == action else HOVER if over == action else CHIP)
             d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), label, font=bold, fill=WHITE, anchor="mm")
@@ -1549,6 +1614,7 @@ class NotchWindow:
         self.side.tick(now, dt)
         self.left.tick(now, dt)
         self.app.tick(now, dt)
+        self.knob.tick(now, dt)
         self.phone.tick(now)
         near = self._make_way(now, dt)
         working = near or self.b.state in ("think", "agent")   # his own clicks must not land on the notch
@@ -1556,12 +1622,13 @@ class NotchWindow:
             self.through = working
             self.layer.let_clicks_through(working)
 
-        resting = not self.bubble and not self.sheet and not self.prompter and not self.grab and self.mood not in ("listen", "think") and self.b.state in ("idle", "sleep")
+        resting = not self.bubble and not self.sheet and not self.prompter and not (self.grab and self.grab[3]) and self.mood not in ("listen", "think") and self.b.state in ("idle", "sleep")
+        name_before = self._view()[0]
         peeking = self.peek is not None and now < self.peek_until
         if peeking and self.hover and not self.grab:           # you are at it: it waits for you
             self.peek_until = max(self.peek_until, now + 1.5)
         elif resting:
-            self._rested_on(now)
+            self._left_him(now)
         if not resting:
             self.panel = False
         elif peeking and not self.panel:
@@ -1570,6 +1637,8 @@ class NotchWindow:
             self.panel = True
         elif not self.hover and now - self.hover_t > 0.3:
             self.panel = False
+        if not self.panel and self.tab != "home" and name_before != "panel":
+            self._turn_to("home")                              # next time it opens on the first tab again
         if self.away_since and now - self.away_since > self.stay_away and resting and not self.hover and not self.goo.on:
             self.away_since = None
             self.log("An hour away from the top: back home")
@@ -1794,6 +1863,11 @@ class NotchWindow:
                     if self.pointer_to is None:                # it sets off from the notch
                         self.pointer_at = tuple(map(float, self.center()))
                     self.pointer_to = kw["pointer"]
+            if kw.get("tab") and kw["tab"][0] == self.tab:
+                self.tab_sheet, self.tab_id = kw["tab"][1], self.tab_id + 1
+            if kw.get("sheet") and self.panel and self.tab_sheet and kw["sheet"].get("title") == self.tab_sheet.get("title"):
+                self.tab_sheet, self.tab_id = kw["sheet"], self.tab_id + 1             # a click on the tab changed what it shows
+                continue
             if "sheet" in kw:
                 self.sheet, self.sheet_id = kw["sheet"], self.sheet_id + 1
                 self.sheet_until = now + ((kw["sheet"] or {}).get("stay", 20))

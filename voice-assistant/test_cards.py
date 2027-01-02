@@ -160,7 +160,7 @@ check("version: the name first, then the number", W.announced([item(3, "Notes")]
 steps = [tuple(map(int, v[0].split("."))) for v in versions.HISTORY]
 check("version: each follows from the one before", [b for a, b in zip(steps, steps[1:]) if b not in ((a[0] + 1, 0, 0), (a[0], a[1] + 1, 0), (a[0], a[1], a[2] + 1))], [])
 check("version: a repair keeps the name, anything else gets a new one", [b[0] for a, b in zip(versions.HISTORY, versions.HISTORY[1:]) if (a[1] == b[1]) != (not b[0].endswith(".0"))], [])
-check("news: you have seen all of today's", (names(W.update({"told": 7}, 1.0)[0]), names(W.asked({"told": 8}, 1.0))), (["Open me", "New things peek out", "Marked text", "Mirror", "Bluetooth", "Quiet glow", "Show me once", "Your contacts", "Leave my key alone", "I jump across", "Versions"], ["Open me", "New things peek out", "Marked text", "Mirror", "Bluetooth", "Quiet glow", "Show me once", "Your contacts", "Leave my key alone", "I jump across"]))
+check("news: you have seen all of today's", (names(W.update({"told": 7}, 1.0)[0]), names(W.asked({"told": 8}, 1.0))), (["Control panel", "Move in a video", "Lock", "New things peek out", "Marked text", "Mirror", "Bluetooth", "Quiet glow", "Show me once", "Your contacts", "Leave my key alone", "I jump across", "Versions"], ["Control panel", "Move in a video", "Lock", "New things peek out", "Marked text", "Mirror", "Bluetooth", "Quiet glow", "Show me once", "Your contacts", "Leave my key alone", "I jump across"]))
 
 for p in buddy.extras.whatsnew.GUIDE:
     for x in p.get("say", ()):

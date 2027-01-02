@@ -61,12 +61,12 @@ def timer(P, t: dict, do: dict, over, pressed) -> dict:
     return {"img": img, "w": w, "h": h, "r": P(notch.OPEN_R), "eyes": (w / 2, -P(12), notch.BLACK), "mark_at": w / 2 + P(52), "hits": hits}
 
 
-def guide(P, sheet: dict, over, pressed) -> dict:
+def guide(P, sheet: dict, over, pressed, wide_: int = 0, flat: bool = False) -> dict:
     """What he can do now: the newest thing large, at most four others as small tiles. Each: {"sign", "name", "lines": [one sentence], "short", "say": [words]}."""
     pages = -(-len(sheet["guide"]) // 5)                       # more than five new things: the next five on a page of their own
     page = sheet.get("page", 0) % pages
     first, *others = sheet["guide"][page * 5:page * 5 + 5]
-    w, edge, gap, top = P(notch.OPEN_W), P(8), P(8), P(52)
+    w, edge, gap, top = P(wide_ or notch.OPEN_W), P(8), P(8), P(52)
     big, small = P(104), P(62)
     line, chip = notch.font("segoeui.ttf", P(12)), notch.font("seguisb.ttf", P(12))
     rows = -(-len(others) // 2)
@@ -75,8 +75,9 @@ def guide(P, sheet: dict, over, pressed) -> dict:
     d, hits = ImageDraw.Draw(img), []
     title, grey = notch.font("seguisb.ttf", P(15)), notch.font("segoeui.ttf", P(13))
     name, number = sheet.get("version") or (sheet["title"], "")  # the version's name, then its number
-    d.text((P(76), P(27)), name, font=title, fill=notch.WHITE, anchor="lm")
-    d.text((P(84) + title.getlength(name), P(28)), number, font=grey, fill=notch.SECOND, anchor="lm")
+    lead = P(18 if flat else 76)                               # beside the eyes, or alone
+    d.text((lead, P(27)), name, font=title, fill=notch.WHITE, anchor="lm")
+    d.text((lead + P(8) + title.getlength(name), P(28)), number, font=grey, fill=notch.SECOND, anchor="lm")
 
     if pages > 1:
         label = f"More   {page + 1} of {pages}"
@@ -188,10 +189,10 @@ def graph(P, img, room: tuple, parts: list) -> None:
             d.rectangle((round(x), y1 - P(5), round(x), y1), fill=loaders.DIM)
 
 
-def tiles(P, got: dict, battery: tuple | None, health: dict | None = None) -> dict:
+def tiles(P, got: dict, battery: tuple | None, health: dict | None = None, wide_: int = 0) -> dict:
     """`health`: {"sleep" / "heart" / "stress": {"value", "note", "line"}} once something measures them."""
     health = health or {}
-    w, side, gap, tall = P(notch.OPEN_W), P(10), P(8), P(138)
+    w, side, gap, tall = P(wide_ or notch.OPEN_W), P(10), P(8), P(138)
     half, top = (w - 2 * side - gap) // 2, P(4)
     h = top + 3 * tall + 2 * gap + P(12)
     img = Image.new("RGB", (w, h), notch.BLACK)
@@ -235,9 +236,9 @@ def _money(n: int | None) -> tuple:
     return (None, "Rs") if n is None else (str(n // 1000), "k Rs") if n >= 100000 else (str(n), "Rs")
 
 
-def money(P, got: dict, do: dict, over, pressed) -> dict:
+def money(P, got: dict, do: dict, over, pressed, wide_: int = 0) -> dict:
     """What you spent. `got`: money.picture(); `do`: {"add"}."""
-    w, side, gap, tall = P(notch.OPEN_W), P(10), P(8), P(138)
+    w, side, gap, tall = P(wide_ or notch.OPEN_W), P(10), P(8), P(138)
     half, top = (w - 2 * side - gap) // 2, P(4)
     rows = got["kinds"]
     last = P(46) + P(26) * max(1, len(rows)) + P(44)
@@ -287,9 +288,9 @@ def money(P, got: dict, do: dict, over, pressed) -> dict:
     return {"img": img, "w": w, "h": h, "r": P(notch.OPEN_R), "eyes": (w / 2, -P(12), notch.BLACK), "mark_at": w / 2 + P(52), "hits": [(box, action)]}
 
 
-def prayers(P, got: dict) -> dict:
+def prayers(P, got: dict, wide_: int = 0) -> dict:
     """`got`: {"next": (name, time), "left": "in 25 min", "city", "times": [(name, time)]}"""
-    w, side, top, tall = P(notch.OPEN_W), P(10), P(4), P(138)
+    w, side, top, tall = P(wide_ or notch.OPEN_W), P(10), P(4), P(138)
     h = top + tall + P(12)
     img = Image.new("RGB", (w, h), notch.BLACK)
     d, (name, at) = ImageDraw.Draw(img), got["next"]

@@ -129,10 +129,14 @@ unfinished files in Downloads, Desktop and Documents, so he knows how much has a
 
 **Names he always mishears:** `misheard` in `mine.json`. Example: what "PLAN" sounds like, and ordinary words ("normal") that only mean it right before words like "LMS".
 
-**The open notch:** rest the mouse on him for two seconds (or hold Left Ctrl over him, or say "open the notch"). You see the song with its cover, your next
-seven days, your shelf and your newest screenshots. Pull a file out of it into a chat or a folder; a click opens it. "Show my week" also reads it out.
-The week knows your timetable, deadlines and reminders; real meetings and the Join button need the calendar link in `.env`.
-New songs, screenshots and downloads peek out for a few seconds. Switch off with `"open_notch": false`, or only the resting with `"open_on_rest": false`.
+**The control panel:** move the mouse to the left end of the notch and click the circle that comes out (or say "open the notch"). Tabs at the top: Control, Activity,
+Money, Prayers, Timer, To do, News. Control has the song or video with its cover: pause, 10 seconds back or on, and a line you can click or pull to any place. Beside it your
+next seven days, below your shelf and newest screenshots. Hold the left button on a file and pull it into a chat or a folder; a click opens it. It closes when the mouse leaves.
+Resting the mouse on the eyes never opens him: you look through him, as long as you like. Also by voice: "skip forward 30 seconds", "rewind", "go to 12:30", "go to the
+middle of the video", "restart the video". "Show my week" reads your week out. The week knows your timetable, deadlines and reminders; real meetings and the Join button
+need the calendar link in `.env`. New songs, screenshots and downloads peek out for a few seconds. Switch off with `"open_notch": false`.
+
+**Lock:** "lock my screen", "lock it", "lock it in five minutes", "don't lock it".
 
 **Mirror:** "show me the mirror". The camera picture stays on this laptop and is never saved.
 
@@ -198,7 +202,7 @@ the moment you sign in instead of waiting for the Startup folder.
 **What is going on:** "what's going on" looks at every open window at that moment and tells you what is in each. "What is the
 photo sorter working on" finds the Claude session of that name, also when misheard.
 
-**Talking over him:** just start speaking; he fades out and listens. "Stop" or "no no no" works too. "Repeat what you said" says
+**Talking over him:** just start speaking; he trails off within about half a second and listens. "Stop" or "no no no" works too. "Repeat what you said" says
 the last answer again, also one you cut off. Louder or softer: `voice_volume` in `config.json` (1 = as made).
 
 **This laptop:** "what internet am I connected to", "what is my IP address", "how much Claude usage is left".
