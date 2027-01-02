@@ -1454,6 +1454,17 @@ class Extras:
             self.sheet(f"Files: {a or b}", rows, f"I found {len(found)}. Click one to see it in its folder.")
         self.background("Searching your files...", work)
 
+    def _on_shelf(self, path: str) -> bool:
+        """The same file, or the copy he made of it (same name and size)."""
+        def size(p: str) -> int:
+            try:
+                return os.path.getsize(p)
+            except OSError:
+                return -1
+        flat, copies = os.path.normcase(os.path.normpath(path)), str(Path.home() / ".buddy" / "shelf")
+        return any(x["kind"] == "file" and (os.path.normcase(os.path.normpath(x["value"])) == flat or x["value"].startswith(copies) and
+                                            os.path.basename(x["value"]) == os.path.basename(path) and size(x["value"]) == size(path)) for x in self.mine["shelf"])
+
     @staticmethod
     def _kept(path: str) -> str:
         """A file out of a zip or a chat lies in a folder that Windows empties: a copy of it stays."""
@@ -1472,7 +1483,13 @@ class Extras:
 
     def dropped(self, paths: list[str]) -> None:
         """Files dropped on the notch go on the shelf. Nothing is read or sent until you click a button."""
-        paths = [self._kept(p) for p in paths]
+        own, until = getattr(self.ui, "pulled", ("", 0.0))
+        here = [p for p in paths if self._on_shelf(p) or time.time() < until and os.path.normcase(os.path.normpath(p)) == own]
+        paths = [self._kept(p) for p in paths if p not in here]
+        if not paths:
+            log("A file was dropped that is already here")
+            self.reply("That's already here." if len(here) == 1 else "Those are already here.")
+            return
         for p in paths:
             if not any(x["value"] == p for x in self.mine["shelf"]):
                 self.mine["shelf"].append({"kind": "file", "value": p})

@@ -87,7 +87,7 @@ hearts when thanked.
 | View | When | Size | Contents |
 | --- | --- | --- | --- |
 | Live rest | something is running | grows to fit, both sides equal | countdown, stopwatch or recording dot on the left; eyes; battery |
-| Song or video | something plays | as small as at rest | time, eyes, battery, and under the eyes a line of 46 x 2 that fills up as it plays (none for live streams) |
+| Song or video | something plays | as small as at rest | as always: time, eyes, battery. No line under the eyes (the user's wish); how far it is stands in the control panel |
 | Song or video, new | its first 4 s | up to 104 of name | note sign and name in place of the time; eyes; battery. Never wider than that, then small again |
 | Sheet | a list, notes, the shelf, the clipboard of results | 460 x as needed (8 rows) | title, rows you can click, small buttons below |
 | Level | volume, brightness or charger changed | 460 x 36, 1.6 s | name, bar, number |
@@ -160,7 +160,7 @@ Control:
 - Week (right, 214): month 16, the chosen day's name 11, seven days from today, numbers in dots (step 1.5), the chosen one black on a white circle, a small dot
   under days that have something. Below it the next thing of that day with its time; "Join" in green from 15 minutes before, only for Meet, Zoom, Teams and Webex links.
 - Shelf (3) and Screenshots (4). The shelf is always there; empty it says "Drop files here". "All" or "+2" opens the whole shelf in the panel: 4 in a row, 64 high,
-  names under them, a cross of 16 in the top right corner of every file and screenshot takes it off (never deletes it; white under the mouse). Click opens, pulling takes the file along. A program is never started, only shown in its folder.
+  names under them, a cross of 16 in the top right corner of every file and screenshot takes it off (never deletes it; white under the mouse). Dropped back on him: "That's already here.". Click opens, pulling takes the file along. A program is never started, only shown in its folder.
 
 ## Unlocks
 The frame of the Prayers card: the chosen day and its first and last time, how often in dots, under it the last seven days to choose from. Below, a second tile with
@@ -187,7 +187,8 @@ If all is black he says that the camera's cover may be closed.
 
 ## Prayer times
 One tile, full width: the next prayer in 16, "in 25 min, Multan" grey 11, its time in dots, pill with the clock sign and AM or PM.
-Under it five columns, name 11 grey, time 13 white; the next one on `#1A1A1A`, radius 10. Nothing else.
+Under it five columns, name 11 grey, time 13 white; the next one on `#1A1A1A`, radius 10.
+Under a thin line three more columns, the optional ones: Ishraq, Chasht, Awwabin, with "after sunrise", "before noon", "after Maghrib" grey 10.
 
 ## Alarm
 A plain card: title "Wake up", the time as a row, two chips: "I'm awake", "5 more minutes". Stays until answered. No red, no blinking.

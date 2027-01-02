@@ -103,7 +103,7 @@ Rules:
   show my timer | pause the timer | resume the timer | stop the timer | add X minutes to the timer | show my activity (also for their heart rate, sleep, stress, energy, how long the laptop was on) | what is downloading | what's new (what Buddy learned) |
   my X is due on DAY at TIME | what's due | I finished X (takes that deadline off) | I have a class on DAY at TIME | show my timetable | no class on DAY |
   continue where I left off (what was open last time) | open my X from yesterday | show what I taught you | stop telling me to sleep | look after me |
-  prayer times | when is Maghrib | stop prayer reminders | wake me at 5 am every day | cancel the alarm | when is my alarm |
+  prayer times | when is Maghrib | when is Ishraq | when is Chasht | stop prayer reminders | wake me at 5 am every day | cancel the alarm | when is my alarm |
   I spent 500 on food (X on Y; also several) | show my spending | how much did I spend this week | my budget is 5000 a week | remove the last expense |
   I'm going to CITY on DAY (a trip: makes a packing list) | show my packing list | I'm leaving | I'm in CITY | when is my birthday | when are my exams | what couldn't you do |
   learn my voice | only listen to me | listen to everyone | forget my voice |

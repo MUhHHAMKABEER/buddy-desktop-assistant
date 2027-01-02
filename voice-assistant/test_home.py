@@ -115,6 +115,11 @@ n.set(sheet={"title": "Home", "home": True, "rows": [], "buttons": []}); tick(60
 made = []; home.Mirror = type("M", (), {"SIZE": (444, 250), "__init__": lambda s, name, wanted, log, scale: (made.append(wanted), setattr(s, "n", 1), setattr(s, "trouble", ""), setattr(s, "picture", Image.new("RGB", (444, 250), "#336699")))[0]})
 n.set(sheet={"title": "Mirror", "mirror": True, "rows": [], "buttons": []}); tick(60); im = n.layer.pic[0]; check("mirror: shows the picture", (len(made), made[0](), im.getpixel((im.width // 2, im.height // 2))[:3]), (1, True, (51, 102, 153)))
 n.set(sheet=None); tick(3); check("closed: the camera is let go", (made[0](), n.mirror), (False, None))
+# the button comes up over him at the end of a pull: that is no click
+lp = (3 << 16) | 3; n.seeking = None; clicks = []; real_click, n._click = n._click, clicks.append; n.grab = None; n._message(0x0202, 0, lp); first = len(clicks); n._message(0x0201, 1, lp); n._message(0x0202, 0, lp); n._click = real_click
+check("only a press that began on him is a click", (first, len(clicks)), (0, 1))
+# a song leaves him as he is at rest: no line under the eyes
+n.panel = n.hover = False; mouse[:] = [200, 900]; tick(90); check("no line under the eyes", "played" in open(notch.__file__, encoding="utf-8").read().replace("_played", ""), False)
 # the cross on screenshots and files
 b.keep_mine = lambda: said.append("kept"); keep_shelf = b.mine["shelf"][:]; n.open_panel(); mouse[:] = [960, 60]; tick(60); offs = lambda k: [a for _, a in n.hits if isinstance(a, tuple) and a[0] == k]
 shots_before, files_before = len(offs("hide")), len(offs("unshelve")); check("each has one", (shots_before, files_before), (len(h.pictures()), len(h.files())))
@@ -154,7 +159,8 @@ class S(extras.Extras):
     def keep_mine(s): pass
     def _copy(s, t): s.copied = t
     def reply(s, t, **k): s.said = t
-s = S(); there = Path(__file__).resolve(); s.dropped([str(there)]); s.dropped([str(there)]); check("dropped twice: once on the shelf, where it was", [x["value"] for x in s.mine["shelf"]], [str(there)])
+s = S(); there = Path(__file__).resolve(); s.dropped([str(there)]); s.dropped([str(there)]); check("dropped twice: once on the shelf, and he says so", ([x["value"] for x in s.mine["shelf"]], s.said), ([str(there)], "That's already here."))
+s.said = ""; s.ui.pulled = (os.path.normcase(new[0]), time.time() + 5); s.dropped([new[0]]); check("a screenshot pulled off him and dropped back", (len(s.mine["shelf"]), s.said), (1, "That's already here.")); s.ui.pulled = ("", 0.0)
 keep = Path.home; Path.home = staticmethod(lambda: T / "me"); loose = Path(tf.gettempdir()) / "buddy from a zip.txt"; loose.write_text("x"); s.dropped([str(loose)]); loose.unlink(); Path.home = keep
 check("out of a zip: still there when Windows empties that folder", (Path(s.mine["shelf"][-1]["value"]).read_text(), Path(s.mine["shelf"][-1]["value"]).name), ("x", "buddy from a zip.txt"))
 s.mine["shelf"] += [{"kind": "text", "value": "a copied sentence"}, {"kind": "file", "value": str(T / "gone.pdf")}]; d = s.shelf_data(); check("text too, but nothing that is gone", [x["name"] for x in d["shelf"]["list"]], ["copied text", "buddy from a zip.txt", there.name])

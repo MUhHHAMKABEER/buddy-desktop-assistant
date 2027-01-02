@@ -312,7 +312,7 @@ sad, in a hurry or annoyed, about health or money trouble, or when something fai
 
 ## Everyday life
 - **Prayer times** ("prayer times", "when is Maghrib"): worked out on the laptop (18 degrees, Hanafi Asr; within a minute of published times). Told 10 minutes before (only shown) and when it is time;
-  what plays is paused for 3 minutes. "Stop prayer reminders". "I'm in Lahore" changes the city.
+  what plays is paused for 3 minutes. Ishraq, Chasht and Awwabin are in the list too, and only shown when their time begins. "Stop prayer reminders". "I'm in Lahore" changes the city.
 - **Alarm** ("wake me at 5 every day", "cancel the alarm"): rings until you answer: any words after his name, or the card. "Five more minutes". Rings three rounds of 15 minutes.
   The laptop must be plugged in with the lid open: on battery Windows puts it to sleep.
 - **Money** ("I spent 500 on food and 200 on petrol", "show my spending", "how much did I spend on food this week", "my budget is 5000 a week", "remove the last expense"):

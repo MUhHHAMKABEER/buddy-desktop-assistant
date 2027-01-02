@@ -291,7 +291,7 @@ def money(P, got: dict, do: dict, over, pressed, wide_: int = 0) -> dict:
 
 def prayers(P, got: dict, wide_: int = 0) -> dict:
     """`got`: {"next": (name, time), "left": "in 25 min", "city", "times": [(name, time)]}"""
-    w, side, top, tall = P(wide_ or notch.OPEN_W), P(10), P(4), P(138)
+    w, side, top, tall = P(wide_ or notch.OPEN_W), P(10), P(4), P(206 if got.get("extra") else 138)
     h = top + tall + P(12)
     img = Image.new("RGB", (w, h), notch.BLACK)
     d, (name, at) = ImageDraw.Draw(img), got["next"]
@@ -303,6 +303,14 @@ def prayers(P, got: dict, wide_: int = 0) -> dict:
             notch.rounded(img, (round(x + P(2)), top + P(76), round(x + wide - P(2)), top + P(126)), P(10), notch.CHIP)
         d.text((x + wide / 2, top + P(91)), label, font=notch.font("segoeui.ttf", P(11)), fill=notch.SECOND, anchor="mm")
         d.text((x + wide / 2, top + P(111)), f"{when:%I:%M %p}".lstrip("0"), font=notch.font("segoeui.ttf", P(13)), fill=notch.WHITE, anchor="mm")
+    wide = (w - 2 * side - P(20)) / 3
+    for n, (label, when, hint) in enumerate(got.get("extra", ())):                # the optional ones, under a thin line
+        x = side + P(10) + n * wide
+        if not n:
+            d.line((side + P(16), top + P(136), w - side - P(16), top + P(136)), fill=notch.TILE_RIM)
+        d.text((x + wide / 2, top + P(151)), label, font=notch.font("segoeui.ttf", P(11)), fill=notch.SECOND, anchor="mm")
+        d.text((x + wide / 2, top + P(170)), f"{when:%I:%M %p}".lstrip("0"), font=notch.font("segoeui.ttf", P(13)), fill=notch.WHITE, anchor="mm")
+        d.text((x + wide / 2, top + P(188)), hint, font=notch.font("segoeui.ttf", P(10)), fill=notch.SECOND, anchor="mm")
     return {"img": img, "w": w, "h": h, "r": P(notch.OPEN_R), "eyes": (w / 2, -P(12), notch.BLACK), "mark_at": w / 2 + P(52), "hits": []}
 
 
