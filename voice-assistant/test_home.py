@@ -55,7 +55,7 @@ notch.time = types.SimpleNamespace(time=lambda: clock[0], sleep=time.sleep)
 notch.screen.monitors = lambda: [{"full": (0, 0, 1920, 1080), "work": (0, 0, 1920, 1080), "primary": True}]
 song = ["Rainy Day", "Nine Bar", True]; said = []
 b = types.SimpleNamespace(ui_q=queue.Queue(), jobs=queue.Queue(), state="idle", mem={}, pending=None, phone_rows=lambda *_: None, following=False, bars=(0,) * 4, voice=types.SimpleNamespace(bars=(0,) * 4), mine={"shelf": [{"kind": "file", "value": pic("one.png", "red")}, {"kind": "text", "value": "x"}, {"kind": "file", "value": "C:\\gone.pdf"}]},
-                          desk=types.SimpleNamespace(state={"net": 4, "playing": True, "position": 61, "length": 204}, song=lambda: tuple(song) if song else None, lyric=lambda: None, lyrics_on=False, read_at=clock[0]), media=said.append, click_say=said.append)
+                          desk=types.SimpleNamespace(state={"net": 4, "playing": True, "position": 61, "length": 204, "canseek": True}, song=lambda: tuple(song) if song else None, lyric=lambda: None, lyrics_on=False, read_at=clock[0]), media=said.append, click_say=said.append)
 b.ui = types.SimpleNamespace(set=lambda **k: b.ui_q.put(k))
 h = b.home = home.Home(b); h.shots.latest = new[:]; h.days = {date.today() + timedelta(days=i): [] for i in range(7)}
 n = notch.NotchWindow(b, {"recent_app": False, "side_notch": False, "left_notch": False}, lambda: (86, False)); n._taskbar = lambda: 0
@@ -86,15 +86,58 @@ d3 = date.today() + timedelta(days=3); click(("day", d3)); tick(2); check("anoth
 h.days[date.today()] = [{"at": datetime.now() + timedelta(minutes=5), "end": None, "what": "Review", "link": "https://meet.google.com/a", "all_day": False}]; h.seen += 1; tick(2); check("Join before it starts", any(x.startswith("link") for x in acts()))
 ran.clear(); click(("link", "https://meet.google.com/a")); check("join opens the call", ran, ["https://meet.google.com/a"])
 n.hover = False; n.hover_t = clock[0]; mouse[:] = [200, 900]; tick(60); check("closes when you leave", n.panel, False)
-# resting on him
-tick(60); mouse[:] = [(rest[0] + rest[2]) // 2, 12]; tick(60); check("one second: not yet", n.panel, False); tick(90); check("two seconds of rest: opens", n.panel)
-mouse[:] = [200, 900]; tick(60); check("and closes", n.panel, False)
-mouse[:] = [(rest[0] + rest[2]) // 2, 12]; tick(5); down[0] = -32768; tick(3); down[0] = 0; tick(300); check("a click behind him: stays small", n.panel, False); mouse[:] = [200, 900]; tick(30)
+# the middle is for looking through, the circle on his left opens him
+tick(60); mouse[:] = [(rest[0] + rest[2]) // 2, 12]; tick(600); check("ten seconds on the eyes: see-through, stays small", (n.panel, n._view()[0], n.hole.x > 10), (False, "rest", True))
+mouse[:] = [200, 900]; tick(40); n.knob.on = n.app.on = True; n.back_to = None
+cx, cy, *_ = n.beside(n.px(26), n.px(8), True); rx, *_ = n.beside(n.px(26), n.px(8)); check("the circles: one on each side", (cx < n.box[0], rx > n.box[2]), (True, True))
+check("hidden when the mouse is far", n.knob.layer.shown, False); mouse[:] = [round(cx), round(cy)]; tick(40); check("there when it comes near", n.knob.layer.shown)
+press = lambda: (n.knob._message(0x0201, 1, 0), n.knob._message(0x0202, 0, 0))
+press(); tick(5); check("a click opens the panel", (n.panel, n.tab), (True, "home")); n._click("sleep"); check("a double click presses nothing under it", (n.panel, b.state), (True, "idle"))
+tick(60); check("it grows under the mouse and stays", n.panel); n._message(0x02A3, 0, 0); tick(60); check("a late word from Windows doesn't close it", n.panel)
+x0, y0, x1, y1 = n.box; n.layer.box = n.box
+def where(f):
+    (bx0, by0, bx1, by1), _ = next(h for h in n.hits if f(h[1])); return (bx0 + bx1) // 2, (by0 + by1) // 2, bx1 - bx0
+lp = lambda x, y: (int(y) << 16) | int(x)
+px, py, wide = where(lambda a: a == ("say", "pause")); said.clear(); mouse[:] = [n.layer.pic[1] + px, n.layer.pic[2] + py]; n._message(0x0201, 1, lp(px, py)); tick(40); check("held for a while: still open", n.panel); n._message(0x0202, 0, lp(px, py)); [b.jobs.get()[2]() for _ in range(b.jobs.qsize())]; check("and the button works", said, ["pause"])
+px, py, wide = where(lambda a: a == "seek"); said.clear(); n._message(0x0201, 1, lp(px - wide // 4, py)); tick(3); n._message(0x0200, 1, lp(px, py)); tick(3); check("pulling the line: shown at once", n._home_words()[1] in (101, 102)); mouse[:] = [n.layer.pic[1] + px, n.layer.pic[2] + py + 300]; tick(40); check("a hand that slips off doesn't close it", n.panel)
+n._message(0x0202, 0, lp(px, py)); [b.jobs.get()[2]() for _ in range(b.jobs.qsize())]; check("let go: plays from the middle", 0.48 < said[0] < 0.52); mouse[:] = [960, 60]; tick(5)
+b.desk.state["canseek"] = False; tick(3); check("a player that can't jump: no line to pull, no 10 seconds", any(a == "seek" or "10 seconds" in str(a) for _, a in n.hits), False); b.desk.state["canseek"] = True
+b.tab_sheet = lambda tab: {"title": "To do", "rows": [(tab, lambda: said.append("row"), False)], "buttons": []}
+go = lambda: [b.jobs.get()[2]() for _ in range(b.jobs.qsize())]
+n._click(("tab", "todo")); go(); tick(60); check("another tab", (n._view()[0], n._view()[2][0], sum(isinstance(a, tuple) and a[0] == "tab" for _, a in n.hits)), ("panel", "todo", 7))
+b.ui.set(sheet={"title": "To do", "rows": [], "buttons": []}); tick(3); check("a click that changes the list stays in the tab", (n.sheet, n.tab_sheet["rows"]), (None, []))
+n._click(("tab", "home")); tick(40); check("and back", n._view()[2][0], "home"); n._click(("tab", "money")); go(); mouse[:] = [200, 900]; tick(90); check("closed: next time the first tab", (n.panel, n.tab), (False, "home"))
+for answer in ("reply", "listen"):
+    b.state = answer; n.open_panel(); tick(3); check(f"while he is busy ({answer}): as a card", (n.sheet or {}).get("home")); b.state = "idle"; n.set(sheet=None); tick(3)
+tick(30); n.knob.on = n.app.on = False
 song.clear(); tick(5); n.panel = n.hover = True; mouse[:] = [960, 40]; tick(60); check("nothing plays: ready", any("brief me" in x for x in acts())); n.panel = n.hover = False; mouse[:] = [200, 900]; tick(60)
 n.set(sheet={"title": "Home", "home": True, "rows": [], "buttons": []}); tick(60); check("asked for: as a card", (n._view()[0], "close" in acts()), ("sheet", True)); n.set(sheet=None); tick(30)
 made = []; home.Mirror = type("M", (), {"SIZE": (444, 250), "__init__": lambda s, name, wanted, log, scale: (made.append(wanted), setattr(s, "n", 1), setattr(s, "trouble", ""), setattr(s, "picture", Image.new("RGB", (444, 250), "#336699")))[0]})
 n.set(sheet={"title": "Mirror", "mirror": True, "rows": [], "buttons": []}); tick(60); im = n.layer.pic[0]; check("mirror: shows the picture", (len(made), made[0](), im.getpixel((im.width // 2, im.height // 2))[:3]), (1, True, (51, 102, 153)))
 n.set(sheet=None); tick(3); check("closed: the camera is let go", (made[0](), n.mirror), (False, None))
+# ---- jumping in a video
+class D(home.AtHome):
+    cfg, home, pending, expect = {}, h, None, None
+    def __init__(s, **st):
+        import desk; s.out = []; s.desk = desk.Desk(lambda *a: 0); s.desk.ask = lambda line="": (s.desk.state.update(st), setattr(s.desk, "read_at", time.time()), line and s.out.append(line)); s.desk.ask()
+    def reply(s, t, **k): s.out.append(t)
+talk = dict(title="A talk", artist="x", playing=False, position=100, length=600, canseek=True)
+for say, want in {"skip forward ten seconds": "seek 110", "Go back 30 seconds.": "seek 70", "rewind": "seek 90", "rewind the video by two minutes": "seek 0", "fast forward": "seek 110", "move the video forward": "seek 110", "move the video back": "seek 90", "skip 30 seconds": "seek 130", "go forward a minute": "seek 160",
+                  "go to 1:30": "seek 90", "jump to 2 minutes 5": "seek 125", "go to minute 5": "seek 300", "go to the middle of the video": "seek 300", "restart the video": "seek 0", "play it from the beginning": "seek 0", "go to 1:00:00": "seek 599", "take the song back 20 seconds": "seek 80"}.items():
+    d = D(**talk); check("video: " + say, (d.home_request(commands.normalize(say)), d.out), (True, [want, "Done."]))
+for say in ("go back", "move back", "skip", "skip this song", "next song", "move forward", "go to the left", "go to sleep", "move to the other screen", "go back to chrome", "bring it back", "start the timer again", "go to downloads", "play the next video", "wake me in 10 minutes", "restart the laptop", "remind me in 5 minutes", "start chrome", "go to youtube"):
+    d = D(**talk); check("not the video: " + say, (d.home_request(commands.normalize(say)), d.out), (False, []))
+d = D(**{**talk, "canseek": False}); d.home_request("rewind"); check("a player that can't", "doesn't let me" in d.out[-1]); d = D(); d.home_request("rewind"); check("nothing plays", d.out, ["Nothing is playing right now."])
+# ---- locking: nothing is locked here
+import lock
+ran = []; keep, commands.run = commands.run, ran.append
+class K(lock.Lock):
+    def reply(s, t, **k): s.said = t
+k = K(); cfg = {"apps": {}, "sites": {}}
+for x in ("Lock my screen.", "lock it", "lock the laptop now", "lock", "lock everything", "screen lock", "can you lock it", "log my screen"): check("locks: " + x, (commands.parse(x, cfg).kind, k.lock_request(commands.normalize(x))), ("lock", False))
+for x in ("how do I lock my screen", "unlock my screen", "lock the door", "lock my phone", "look at my screen", "don't lock it", "lock it in 5 minutes"): check("doesn't lock now: " + x, commands.parse(x, cfg).kind != "lock")
+k.lock_request("lock it in 1 second"); check("later", k.said, "I'll lock it in 1 second."); time.sleep(1.3); check("then it does", [a.kind for a in ran], ["lock"])
+k.lock_request("lock it in 1 second"); k.lock_request("don't lock it"); time.sleep(1.3); check("unless you say no", len(ran), 1); commands.run = keep
 # ---- words
 N = commands.normalize
 for rx, yes in ((home.OPEN, ("open the notch", "show me the panel", "open yourself up", "expand", "show the music card", "can you open the notch please")), (home.MIRROR, ("open the mirror", "mirror", "show me the mirror", "be my mirror", "let me see myself", "can I see myself", "turn on the mirror")), (home.UNMIRROR, ("close the mirror", "turn off the mirror", "turn the mirror off"[:0] or "mirror off")), (home.WEEK, ("show my week", "what's my week like", "how does my week look", "what does my week look like"))):

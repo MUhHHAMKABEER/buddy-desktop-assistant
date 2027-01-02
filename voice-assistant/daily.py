@@ -85,6 +85,16 @@ class Daily:
     def about_user(self, question: str) -> str:
         return aboutme.for_ai(self.mine["me"], question, date.today())
 
+    def prayer_data(self, here=None, today: dict | None = None, now: datetime | None = None) -> dict:
+        now, here = now or datetime.now(), here or self._where()
+        if not here:
+            return {"title": "Prayer times", "buttons": [], "rows": [("Tell me your city first. Say: I'm in Multan.", None, None)]}
+        today = today or prayer.times(now.date(), here[1])
+        name, at = prayer.next_one(now, here[1])
+        return {"title": "Prayer times", "buttons": [], "stay": 40, "rows": [(f"{prayer.called(k, v)}: {duedates.clock(v)}", None, None) for k, v in today.items()],
+                "prayers": {"next": (prayer.called(name, at), at), "left": duedates.clock(at) if at < now else f"in {self._span(at - now)}", "city": here[0],
+                            "times": [(prayer.called(k, v), v) for k, v in today.items()]}}
+
     def _where(self) -> tuple[str, tuple[float, float]] | None:
         name = (self.mine["me"].get("city") or "").lower()
         return (name.title(), prayer.CITIES[name]) if name in prayer.CITIES else None
@@ -109,10 +119,7 @@ class Daily:
             name, at = got[1], today[got[1]]
             if at < now and not re.search(r"\b(?:was|did|today)\b", t):
                 at = prayer.times(now.date() + timedelta(days=1), here[1])[name]
-        show = prayer.next_one(now, here[1])
-        left = lambda x: duedates.clock(x) if x < now else f"in {self._span(x - now)}"
-        self.ui.set(sheet={"title": "Prayer times", "buttons": [], "stay": 40, "rows": [(f"{prayer.called(k, v)}: {duedates.clock(v)}", None, None) for k, v in today.items()],
-                           "prayers": {"next": (prayer.called(*show), show[1]), "left": left(show[1]), "city": here[0], "times": [(prayer.called(k, v), v) for k, v in today.items()]}})
+        self.ui.set(sheet=self.prayer_data(here, today, now))
         label = prayer.called(name, at)
         if at < now:
             self.reply(f"{label} was at {duedates.clock(at)}.", follow_up=True)
@@ -361,10 +368,13 @@ class Daily:
         self.reply(f"Noted: {money.spoken(new)}." + (f" That's {sum_:,} {'today' if day == today else 'yesterday'}." if sum_ != added else "") + money.over(items, self.mine["limit"], today, added), follow_up=True, private=True)
 
     def _money_card(self) -> None:
+        self.ui.set(sheet=self.money_data())
+
+    def money_data(self) -> dict:
         got = money.picture(self.mine["money"], date.today(), self.mine["limit"])
         rows = [(f"Today: {got['today'] or 0:,} rupees", None, None), (f"This week: {sum(got['week']):,} rupees", None, None), (f"This month: {sum(got['month']):,} rupees", None, None)]
         rows += [(f"{k}: {v:,}", None, None) for k, v in got["kinds"]]
-        self.ui.set(sheet={"title": "Money", "rows": rows, "buttons": [], "money": got, "do": {"add": self._money_add_click}, "stay": 40})
+        return {"title": "Money", "rows": rows, "buttons": [], "money": got, "do": {"add": self._money_add_click}, "stay": 40}
 
     def _money_add_click(self) -> None:
         self._money_ask("What did you spend, and on what?", date.today())

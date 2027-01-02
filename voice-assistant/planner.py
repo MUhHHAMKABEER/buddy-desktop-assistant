@@ -94,7 +94,7 @@ Rules:
   focus for 25 minutes | stop focusing | keep the laptop awake | let the laptop sleep |
   remind me to drink water every 60 minutes | stop water reminders | remember that my X | what do you know about me |
   forget that my X | when i say X, Y | show my routines | when i dictate X, write Y | new word X |
-  write: X (text made up for them) | rewrite: X (how to change the text they selected) | summarise this | explain this (a question about the text they marked) | what did i copy |
+  write: X (text made up for them) | rewrite: X (how to change the text they selected) | skip forward 30 seconds (also: rewind, go to 2:30, go to the middle of the video) | lock it in 5 minutes | open the notch | summarise this | explain this (a question about the text they marked) | what did i copy |
   read this aloud | start the teleprompter | circle something | where is the X button |
   guide me: X (they ask HOW to do something on this computer) | put chrome on the left and notepad on the right |
   move X to the other screen (X: an app, this window, all windows, or yourself = Buddy; also: the left, right, upper, main, original, this screen) |

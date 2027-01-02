@@ -19,10 +19,11 @@ NEAR, FAR = 60, 85                                       # comes when the mouse 
 
 class AppBubble:
     """Lives in the top notch's thread and is ticked by it."""
+    NAME, LEFT = "BuddyApp", False
 
     def __init__(self, top, on: bool = True) -> None:
         self.top, self.on = top, on
-        self.layer = notch.Layer("BuddyApp", self._message)
+        self.layer = notch.Layer(self.NAME, self._message)
         self.open, self.push = edge.Ease(), edge.Ease()
         self.win, self.painted, self.down, self.disc = None, None, False, {}
 
@@ -43,13 +44,11 @@ class AppBubble:
         size += (P(notch.REST[1]) - size) % 2                 # the same number of pixels free above and below
         sign_at += (size - sign_at) % 2
         # its place follows the notch, whatever that is showing
-        cx, cy, way_x, way_y = top.beside(size, P(GAP))         # beside the notch on its middle line, or under the standing strip
+        cx, cy, way_x, way_y = top.beside(size, P(GAP), self.LEFT)         # beside the notch on its middle line, or under the standing strip
         at = ctypes.wintypes.POINT()
         notch.GetCursorPos(ctypes.byref(at))
         away = max(0.0, math.hypot(at.x - cx, at.y - cy) - size / 2)
-        wanted = self.on and not top.full_screen and not top.grab and not top.goo.on and top.back_to and away < P(FAR if self.open.to else NEAR)
-        if wanted:
-            self.win = top.back_to
+        wanted = self.on and not top.full_screen and not top.grab and not top.goo.on and self._there() and away < P(FAR if self.open.to else NEAR)
         self.open.to, over = int(bool(wanted)), away == 0
         if not over:
             self.down = False
@@ -60,7 +59,7 @@ class AppBubble:
             else:
                 s.step(dt)
         out = max(0.0, self.open.x)
-        picture = windows.icon(self.win, sign_at) if self.win and out > 0.02 else None
+        picture = self._sign(sign_at) if out > 0.02 else None
         if picture is None or not self.open.to and out < 0.02:
             self.layer.hide()
             self.painted = None
@@ -84,6 +83,19 @@ class AppBubble:
             img.alpha_composite(white, ((d - sign) // 2, (d - sign) // 2))
         self.layer.paint(img, round(x - d / 2), round(cy - d / 2))
 
+    def _there(self) -> bool:
+        if self.top.back_to:
+            self.win = self.top.back_to
+            return True
+        return False
+
+    def _sign(self, size: int) -> Image.Image | None:
+        return windows.icon(self.win, size) if self.win else None
+
+    def _clicked(self) -> None:
+        if self.win:
+            threading.Thread(target=windows.focus, args=(dict(self.win),), daemon=True).start()
+
     def _message(self, msg: int, wp: int, lp: int):
         if msg == 0x0021:                                        # never take the focus
             return 3
@@ -94,8 +106,34 @@ class AppBubble:
             self.down = True
             return 0
         if msg == 0x0202:
-            if self.down and self.win:
-                threading.Thread(target=windows.focus, args=(dict(self.win),), daemon=True).start()
-            self.down = False
+            if self.down:
+                self.down = False
+                self._clicked()
             return 0
         return None
+
+
+class PanelBubble(AppBubble):
+    """The same circle on his left: the control panel."""
+    NAME, LEFT = "BuddyPanel", True
+    signs: dict = {}
+
+    def _there(self) -> bool:
+        return not self.top.panel
+
+    def _sign(self, size: int) -> Image.Image:
+        """Three sliders."""
+        if size not in self.signs:
+            n = size * 4
+            im = Image.new("L", (n, n), 0)
+            d = ImageDraw.Draw(im)
+            for y, knob in ((0.2, 0.68), (0.5, 0.32), (0.8, 0.6)):
+                d.line((n * 0.06, n * y, n * 0.94, n * y), fill=255, width=round(n * 0.085))
+                x, r = n * knob, n * 0.135
+                d.ellipse((x - r - n * 0.06, n * y - r - n * 0.06, x + r + n * 0.06, n * y + r + n * 0.06), fill=0)
+                d.ellipse((x - r, n * y - r, x + r, n * y + r), fill=255)
+            self.signs[size] = im.resize((size, size), Image.LANCZOS)
+        return self.signs[size]
+
+    def _clicked(self) -> None:
+        self.top.open_panel()

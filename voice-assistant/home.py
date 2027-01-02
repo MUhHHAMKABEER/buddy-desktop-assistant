@@ -22,12 +22,14 @@ import brief
 import loaders
 import notch
 
+SKIP = 10                                                   # seconds, back and forward
 WIDE, CAL, TALL, ROW = 560, 214, 122, 92                   # the open notch, the week beside the song, both their height, shelf and screenshots
+SEEK_PAD = 6                                                # the line can be caught a little beside its ends
 COVER, SHOT, FILE = 94, (70, 46), 46
 PICTURES = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
 RUNS = {".exe", ".msi", ".bat", ".cmd", ".com", ".ps1", ".vbs", ".js", ".jse", ".wsf", ".scr", ".reg", ".lnk", ".hta", ".jar", ".msix", ".appx", ".py", ".pyw", ".url", ".iso"}
 SIGNS = {"folder": "\ue8b7", ".pdf": "\uea90", ".mp4": "\ue714", ".mov": "\ue714", ".mkv": "\ue714", ".mp3": "\ue8d6", ".wav": "\ue8d6", ".m4a": "\ue8d6", ".zip": "\uf012", "text": "\ue8c8"}
-FILED, CAMERA, COPY, NOTE = "\ue8a5", "\ue722", "\ue8c8", "\ue8d6"
+FILED, CAMERA, COPY, NOTE, LYRICS = "\ue8a5", "\ue722", "\ue8c8", "\ue8d6", "\ue8e4"
 STAYS = {"song": 4.0, "shot": 7.0, "file": 7.0, "meet": 20.0}
 SOON = 5                                                    # minutes before something starts
 _JOIN = re.compile(r"https://(?:[\w-]+\.)*(?:zoom\.us|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com|webex\.com)/[^\s\"<>\\,;]+", re.I)
@@ -387,8 +389,24 @@ def tile(img: Image.Image, P, path: str, box: tuple, over: bool) -> None:
         ImageDraw.Draw(img).rounded_rectangle((box[0], box[1], box[2] - 1, box[3] - 1), P(9), outline=notch.WHITE, width=max(1, P(1.5)))
 
 
-def draw(P, home: Home, song: tuple | None, at: float | None, length: float, over, pressed, top: int, now: datetime) -> dict:
-    """song: (title, artist, playing, lyrics shown); at: seconds into it. `top`: where the cards begin."""
+def skip_sign(size: int, ahead: bool) -> Image.Image:
+    """A round arrow with the seconds in it, as a mask."""
+    import math
+    k = 4
+    n, im = size * k, Image.new("L", (size * k, size * k), 0)
+    d, c, r, wide = ImageDraw.Draw(im), n / 2, n * 0.43, max(k, round(n * 0.075))
+    d.arc((c - r, c - r, c + r, c + r), -50, 250, fill=255, width=wide)            # open at the top, its arrow to the right
+    a, m = math.radians(250), r - wide / 2
+    x, y, t = c + m * math.cos(a), c + m * math.sin(a), n * 0.15
+    d.polygon(((x + t * 1.25, y - t * 0.45), (x - t * 0.35, y - t * 1.1), (x - t * 0.1, y + t * 1.0)), fill=255)
+    if not ahead:
+        im = ImageOps.mirror(im)
+    ImageDraw.Draw(im).text((c, c + n * 0.03), str(SKIP), font=notch.font("seguisb.ttf", round(n * 0.42)), fill=255, anchor="mm")
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def draw(P, home: Home, song: tuple | None, at: float | None, length: float, over, pressed, top: int, now: datetime, can: tuple = (True, True, True)) -> dict:
+    """song: (title, artist, playing, lyrics shown); can: (jump, previous, next), what the player allows; at: seconds into it. `top`: where the cards begin."""
     w, edge, gap, pad = P(WIDE), P(8), P(6), P(12)
     shelf, shots = home.files(), [p for p in home.shots.latest if os.path.exists(p)]
     h = top + P(TALL) + (gap + P(ROW) if shelf or shots else 0) + edge
@@ -413,25 +431,39 @@ def draw(P, home: Home, song: tuple | None, at: float | None, length: float, ove
         d.text((left, y0 + P(21)), notch.urdu.visual(notch.clip(name, title, right - left)), font=title, fill=notch.WHITE, anchor="lm")
         d.text((left, y0 + P(38)), notch.urdu.visual(notch.clip(artist, grey, right - left)), font=grey, fill=notch.SECOND, anchor="lm")
         if at is not None:
-            y, t = y0 + P(54), max(2, P(3))
+            held = can[0] and "seek" in (over, pressed)
+            y, t = y0 + P(54) - (P(1) if held else 0), P(5) if held else max(2, P(3))
             d.rounded_rectangle((left, y, right, y + t - 1), t / 2, fill=notch.TRACK)
             part = round((right - left) * max(0.0, min(1.0, at / length)))
             if part >= t:
                 d.rounded_rectangle((left, y, left + part, y + t - 1), t / 2, fill=notch.WHITE)
+            if can[0]:                                          # click anywhere on it, or pull
+                hits.append(((left - P(SEEK_PAD), y0 + P(46), right + P(SEEK_PAD), y0 + P(66)), "seek"))
+                if held:
+                    r, cx, cy = P(6), left + part, y + t / 2
+                    notch.rounded(img, (round(cx - r), round(cy - r), round(cx + r), round(cy + r)), r, notch.WHITE)
             say = lambda s: f"{int(s) // 3600}:{int(s) % 3600 // 60:02}:{int(s) % 60:02}" if s >= 3600 else f"{int(s) // 60}:{int(s) % 60:02}"
             d.text((left, y + P(12)), say(at), font=tiny, fill=notch.SECOND, anchor="lm")
             d.text((right, y + P(12)), say(length), font=tiny, fill=notch.SECOND, anchor="rm")
         x = left
-        for action, glyph in ((("say", "previous song"), notch.PREV), (("say", "pause"), notch.PAUSE if playing else notch.PLAY), (("say", "next song"), notch.NEXT)):
-            box = (x, y1 - P(39), x + P(30), y1 - P(9))
-            notch.rounded(img, box, P(15), look(action))
-            d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), glyph, font=icons, fill=notch.WHITE, anchor="mm")
+        jump = can[0] and at is not None
+        for action, glyph, there in ((("say", "previous song"), notch.PREV, can[1]), (("say", "back 10 seconds"), False, jump), (("say", "pause"), notch.PAUSE if playing else notch.PLAY, True),
+                                     (("say", "forward 10 seconds"), True, jump), (("say", "next song"), notch.NEXT, can[2])):
+            if not there:
+                continue
+            box = (x, y1 - P(39), x + P(29), y1 - P(10))
+            notch.rounded(img, box, P(14.5), look(action))
+            if isinstance(glyph, bool):
+                n = P(18)
+                img.paste(notch.WHITE, (round((box[0] + box[2] - n) / 2), round((box[1] + box[3] - n) / 2)), skip_sign(n, glyph))
+            else:
+                d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), glyph, font=icons, fill=notch.WHITE, anchor="mm")
             hits.append((box, action))
-            x = box[2] + P(6)
-        words, action = ("Hide lyrics", ("say", "hide lyrics")) if lyrics else ("Lyrics", ("say", "show lyrics"))
-        box = (right - int(bold.getlength(words)) - P(20), y1 - P(39), right, y1 - P(9))
-        notch.rounded(img, box, P(15), look(action))
-        d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), words, font=bold, fill=notch.WHITE, anchor="mm")
+            x = box[2] + P(3)
+        action = ("say", "hide lyrics" if lyrics else "show lyrics")
+        box = (right - P(29), y1 - P(39), right, y1 - P(10))
+        notch.rounded(img, box, P(14.5), notch.WHITE if lyrics else look(action))
+        d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), LYRICS, font=icons, fill=notch.BLACK if lyrics else notch.WHITE, anchor="mm")
         hits.append((box, action))
     else:
         d.text((x0 + P(16), y0 + P(22)), "Ready. Say \u201cBuddy\u201d.", font=title, fill=notch.WHITE, anchor="lm")
@@ -507,6 +539,32 @@ def draw(P, home: Home, song: tuple | None, at: float | None, length: float, ove
     return {"img": img, "w": w, "h": h, "r": P(notch.OPEN_R), "hits": hits}
 
 
+TABS = (("home", "Control"), ("activity", "Activity"), ("money", "Money"), ("prayers", "Prayers"), ("timer", "Timer"), ("todo", "To do"), ("news", "News"))
+
+
+def with_tabs(P, c: dict, chosen: str, over, pressed, top: int) -> dict:
+    """The same picture with the tabs above it, the chosen one white. `top`: how much stays free above them."""
+    bold, tall, w = notch.font("seguisb.ttf", P(12)), P(28), P(WIDE)
+    up = top + tall + P(4)
+    img = Image.new("RGB", (w, c["h"] + up), notch.BLACK)
+    aside = (w - c["w"]) // 2                                  # a smaller card stands in the middle
+    img.paste(c["img"], (aside, up))
+    d, hits = ImageDraw.Draw(img), [((x0 + aside, y0 + up, x1 + aside, y1 + up), a) for (x0, y0, x1, y1), a in c["hits"]]
+    wide = [int(bold.getlength(name)) + P(24) for _, name in TABS]
+    gap = P(3)
+    x = (w - sum(wide) - gap * (len(TABS) - 1)) // 2
+    for (tab, name), n in zip(TABS, wide):
+        box, action = (x, top, x + n, top + tall), ("tab", tab)
+        if tab == chosen:
+            notch.rounded(img, box, tall // 2, notch.WHITE)
+        elif action in (over, pressed):
+            notch.rounded(img, box, tall // 2, notch.PRESSED if pressed == action else notch.CHIP)
+        d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), name, font=bold, fill=notch.BLACK if tab == chosen else notch.WHITE if over == action else notch.SECOND, anchor="mm")
+        hits.append((box, action))
+        x = box[2] + gap
+    return {**c, "img": img, "w": w, "h": c["h"] + up, "hits": hits}
+
+
 def _join(img, d, P, box, link, over, pressed) -> None:
     action = ("link", link)
     notch.rounded(img, box, (box[3] - box[1]) // 2, notch.GREEN if over != action and pressed != action else notch.HOVER)
@@ -571,15 +629,69 @@ MIRROR = re.compile(_Q + r"(?:(?:open|show|start|turn on|give|be)(?: me)?(?: the
 UNMIRROR = re.compile(_Q + r"(?:close|stop|hide|turn off|switch off)(?: the| my)? mirror(?: off)?|mirror off")
 
 
+_V = r"(?: (?:the|this|that|my))? ?(?:video|song|music|movie|film|clip|track|lecture|it|youtube|podcast|episode)"
+_N = r"(?P<n>\d+|a|an|one|two|three|four|five|ten|fifteen|twenty|thirty|forty|forty five|sixty|half a|a few|a couple of)"
+_T = _N + r" ?(?P<unit>seconds?|secs?|minutes?|mins?|hours?)"
+_BACK = r"back(?:wards?)?|rewind|behind"
+_AHEAD = r"forwards?|ahead|fast forward"
+BY = re.compile(_Q + rf"(?:(?:skip|go|jump|move|wind|play|bring|take|seek|scrub)(?:{_V})? (?P<a>{_BACK}|{_AHEAD})|(?P<b>rewind|fast forward|forward|back|skip))(?:{_V})?(?P<amount>(?: (?:by|for))? {_T}| a (?:bit|little)(?: bit)?)?(?: (?:in|on|of){_V}|{_V})?(?: please)?")
+TO = re.compile(_Q + rf"(?:skip|go|jump|move|seek|take|bring|play|start)(?:{_V})? (?:to|at|from) (?:(?P<h>\d+):)?(?:(?P<m>\d+):(?P<s>\d\d)|minute (?P<m2>\d+)|(?:the )?(?P<first>\d+) ?(?P<u1>hours?|minutes?|mins?|seconds?|secs?)(?:(?: and)? (?P<second>\d+)(?: ?(?:minutes?|mins?|seconds?|secs?))?)?)(?: (?:mark|in))?(?: (?:in|on|of){_V})?(?: please)?")
+PART = re.compile(_Q + rf"(?:(?:skip|go|jump|move|seek|take|bring)(?:{_V})? (?:back )?to (?:the )?(?P<p>middle|half|start|beginning|end)(?: of{_V}| in{_V})|(?P<r>restart|replay){_V}|(?:start|play){_V} (?:again|over|from the (?:start|beginning))(?: again)?)(?: please)?")
+_COUNT = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "ten": 10, "fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40, "forty five": 45, "sixty": 60, "half a": 0.5, "a few": 10, "a couple of": 2}
+
+
+def _unit(u: str) -> int:
+    return 3600 if u[0] == "h" else 60 if u[0] == "m" else 1
+
+
+def moves(t: str) -> tuple | None:
+    """("by", seconds), ("to", second) or ("part", 0 to 1): where in the song or video you want to be."""
+    if m := PART.fullmatch(t):
+        return "part", {"middle": 0.5, "half": 0.5, "end": 0.97}.get(m["p"], 0.0)
+    if m := TO.fullmatch(t):
+        if m["m2"]:
+            return "to", int(m["m2"]) * 60
+        if m["m"]:
+            return "to", int(m["h"] or 0) * 3600 + int(m["m"]) * 60 + int(m["s"])
+        one = _unit(m["u1"])
+        return "to", int(m["first"]) * one + int(m["second"] or 0) * max(1, one // 60)
+    if m := BY.fullmatch(t):
+        way, amount = m["a"] or m["b"], m["amount"]
+        named = re.search(rf"{_V}(?:$| )", t)
+        if way in ("back", "skip", "forward", "forwards", "ahead", "backward", "backwards", "behind") and not (amount and m["n"]) and not named and not t.startswith("skip "):
+            return None                                         # "go back", "move forward": not about a video
+        if re.match(r"(?:\w+ )?(?:bring|take|play|go|move) it ", t) and not (amount and m["n"]):
+            return None                                         # "bring it back": whatever that is
+        if way == "skip" and not (amount and m["n"]):
+            return None                                         # "skip", "skip this song": the next one
+        n = (float(m["n"]) if m["n"].isdigit() else _COUNT[m["n"]]) * _unit(m["unit"]) if amount and m["n"] else SKIP
+        return "by", -n if re.match(r"back|rewind|behind", way) else n
+    return None
+
+
 class AtHome:
     """Part of Buddy (see extras.py)."""
     home: Home | None = None
+
+    def tab_sheet(self, tab: str) -> dict:
+        """What a tab of the control panel shows; the same cards he shows when asked, without a word."""
+        import whatsnew
+        try:
+            return {"activity": self.activity_data, "money": self.money_data, "prayers": self.prayer_data, "timer": self.timer_data, "todo": self.todo_data,
+                    "news": lambda: whatsnew.sheet(60)}[tab]()
+        except Exception as e:                                  # one broken card must not close the others
+            self.home.log(f"Control panel, {tab}: {type(e).__name__}: {e}")
+            return {"title": "That doesn't work right now", "rows": [], "buttons": []}
 
     def media(self, what: str) -> None:
         """A button under the song: done quietly, the notch stays open."""
         import commands
         if what == "pause":
             self.desk.ask("pause" if (self.desk.song() or ("", "", False))[2] else "play")
+        elif isinstance(what, float):                           # a place on the line, 0 to 1
+            self.desk.seek(what * float(self.desk.state.get("length") or 0))
+        elif what in ("back 10 seconds", "forward 10 seconds"):
+            self.desk.seek(self.desk.position() + (SKIP if what[0] == "f" else -SKIP))
         else:
             commands.run(commands.Action("keys", "next" if what == "next song" else "previous", ""))
 
@@ -598,6 +710,15 @@ class AtHome:
         elif UNMIRROR.fullmatch(t):
             self.ui.set(sheet=None)
             self.reply("Okay.", follow_up=True)
+        elif hasattr(self, "desk") and (to := moves(t)):
+            desk, (how, n) = self.desk, to
+            desk.ask()                                          # where it is now
+            if not desk.song():
+                self.reply("Nothing is playing right now.", follow_up=True)
+            elif desk.seek(desk.position() + n if how == "by" else n if how == "to" else n * float(desk.state.get("length") or 0)):
+                self.reply("Done.", follow_up=True)
+            else:
+                self.reply("This player doesn't let me move in it.", mood="sad", follow_up=True)
         elif self.home and OPEN.fullmatch(t):
             self.ui.set(sheet={"title": "Home", "home": True, "rows": [], "buttons": [], "stay": 30})
             self.reply("Here.", follow_up=True)

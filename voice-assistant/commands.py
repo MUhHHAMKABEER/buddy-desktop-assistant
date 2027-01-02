@@ -18,6 +18,8 @@ import webbrowser
 from dataclasses import dataclass
 from pathlib import Path
 
+import lock
+
 import files
 import windows
 
@@ -256,7 +258,7 @@ def parse(text: str, cfg: dict) -> Action:
     if re.fullmatch(r"(?:(?:now|then|and|just|quickly) )*(?:(?:take|grab|capture|make|get|do|snap|press)(?: me)?(?: (?:a|an|another|one|the|new|more))* )?(?:screen ?shots?|snips?|snipping|screen ?grab|screen capture)"
                     r"(?: (?:of|from) (?:this|it|that|my screen|the screen|this (?:screen|page|window)|the (?:page|window)))?(?: (?:now|please|again))*|(?:capture|snip|screenshot) (?:this|it|that|my screen|the screen)", t):
         return Action("keys", "screenshot", "Screenshot (snipping)")
-    if re.search(r"\block (?:the |my )?(?:computer|pc|laptop|screen)\b", t) or t == "lock":
+    if (lock.parse(t) or ("",))[0] == "now":
         return Action("lock", say="Lock the PC")
     if re.fullmatch(r"(?:close (?:this|the|this window|the window|window|it)|close)", t):
         return Action("keys", "close_window", "Close the active window")

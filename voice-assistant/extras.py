@@ -363,7 +363,7 @@ class Extras:
             finally:
                 self.in_routine = False
             return True
-        if self.face_asked(t) or self.tab_request(t) or self.show_request(text, t) or self.contact_request(text, t) or self.paired_request(t) or self.home_request(t) or self.picked_request(text, t) or self.daily_request(text, t) or self.voice_request(t) or self.more_request(text, t):          # also as a step of the planner
+        if self.face_asked(t) or self.tab_request(t) or self.show_request(text, t) or self.contact_request(text, t) or self.paired_request(t) or self.home_request(t) or self.lock_request(t) or self.picked_request(text, t) or self.daily_request(text, t) or self.voice_request(t) or self.more_request(text, t):          # also as a step of the planner
             return True
         where = displays.parse(t)                              # windows or himself to another screen
         if where and self.screens(where) is not False:
@@ -529,8 +529,11 @@ class Extras:
         self.timer_card()
 
     def timer_card(self) -> None:
+        self.ui.set(sheet=self.timer_data())
+
+    def timer_data(self) -> dict:
         do = {m: (lambda m=m: self.timer_start(m * 60, others=self._others())) for m in cards.PRESETS}
-        self.ui.set(sheet={"title": "Timer", "rows": [], "buttons": [], "timer": True, "do": {**do, "stop": self.timer_stop, "pause": self.timer_switch}})
+        return {"title": "Timer", "rows": [], "buttons": [], "timer": True, "do": {**do, "stop": self.timer_stop, "pause": self.timer_switch}}
 
     def timer_stop(self) -> None:
         if self.mem.get("paused_timer"):
@@ -619,6 +622,11 @@ class Extras:
         self.ui.set(sheet=whatsnew.sheet(60, title="What I learned lately"))
         self.reply("Here's what I learned lately.", follow_up=True)
 
+    def activity_data(self, got: dict | None = None) -> dict:
+        got = got or self.activity.now()
+        rows = [(f"Activity: laptop on {activity.clock(got['minutes'])}, {got['note']}", None, None), ("Sleep, heart rate, stress: coming soon", None, None)]
+        return {"title": "Activity", "rows": rows, "buttons": [], "activity": got, "health": self.mine.get("health"), "stay": 40}
+
     def activity_show(self, a=None, *_):
         self.ui.set(mood="think", bubble="Reading your activity...")
         got = self.activity.now()
@@ -629,8 +637,7 @@ class Extras:
         if a and "energy" in a.lower():
             now = self.ui.battery_state()
             say = f"The laptop's battery is at {now[0]} percent." if now else "I can't read the battery right now."
-        rows = [(f"Activity: laptop on {activity.clock(got['minutes'])}, {got['note']}", None, None), ("Sleep, heart rate, stress: coming soon", None, None)]
-        self.ui.set(sheet={"title": "Activity", "rows": rows, "buttons": [], "activity": got, "health": self.mine.get("health"), "stay": 40})
+        self.ui.set(sheet=self.activity_data(got))
         self.reply(say, follow_up=True)
 
     # ----------------------------------------------------------- lists, notes, habits
@@ -667,6 +674,9 @@ class Extras:
         self.reply(say)
 
     def _todo_sheet(self) -> None:
+        self.ui.set(sheet=self.todo_data())
+
+    def todo_data(self) -> dict:
         def flip(item):
             def go():
                 item["done"] = not item["done"]
@@ -674,8 +684,7 @@ class Extras:
                 self._todo_sheet()
             return go
         rows = [(x["text"], flip(x), x["done"]) for x in sorted(self.mine["todos"], key=lambda x: x["done"])]
-        self.ui.set(sheet={"title": "To do", "rows": rows, "buttons": [("Clear finished", self._clear_done)]
-                           if any(x["done"] for x in self.mine["todos"]) else []})
+        return {"title": "To do", "rows": rows, "buttons": [("Clear finished", self._clear_done)] if any(x["done"] for x in self.mine["todos"]) else []}
 
     def _clear_done(self) -> None:
         self.mine["todos"] = [x for x in self.mine["todos"] if not x["done"]]

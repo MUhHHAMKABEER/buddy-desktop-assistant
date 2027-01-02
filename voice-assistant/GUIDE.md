@@ -129,10 +129,14 @@ unfinished files in Downloads, Desktop and Documents, so he knows how much has a
 
 **Names he always mishears:** `misheard` in `mine.json`. Example: what "PLAN" sounds like, and ordinary words ("normal") that only mean it right before words like "LMS".
 
-**The open notch:** rest the mouse on him for two seconds (or hold Left Ctrl over him, or say "open the notch"). You see the song with its cover, your next
-seven days, your shelf and your newest screenshots. Pull a file out of it into a chat or a folder; a click opens it. "Show my week" also reads it out.
-The week knows your timetable, deadlines and reminders; real meetings and the Join button need the calendar link in `.env`.
-New songs, screenshots and downloads peek out for a few seconds. Switch off with `"open_notch": false`, or only the resting with `"open_on_rest": false`.
+**The control panel:** move the mouse to the left end of the notch and click the circle that comes out (or say "open the notch"). Tabs at the top: Control, Activity,
+Money, Prayers, Timer, To do, News. Control has the song or video with its cover: pause, 10 seconds back or on, and a line you can click or pull to any place. Beside it your
+next seven days, below your shelf and newest screenshots. Hold the left button on a file and pull it into a chat or a folder; a click opens it. It closes when the mouse leaves.
+Resting the mouse on the eyes never opens him: you look through him, as long as you like. Also by voice: "skip forward 30 seconds", "rewind", "go to 12:30", "go to the
+middle of the video", "restart the video". "Show my week" reads your week out. The week knows your timetable, deadlines and reminders; real meetings and the Join button
+need the calendar link in `.env`. New songs, screenshots and downloads peek out for a few seconds. Switch off with `"open_notch": false`.
+
+**Lock:** "lock my screen", "lock it", "lock it in five minutes", "don't lock it".
 
 **Mirror:** "show me the mirror". The camera picture stays on this laptop and is never saved.
 

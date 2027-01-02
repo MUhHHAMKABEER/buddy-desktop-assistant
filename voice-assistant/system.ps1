@@ -1,5 +1,5 @@
 # Tells Buddy what is playing, the volume and the brightness; changes them when asked. One JSON line per request.
-# Requests: "" (read), "vol 30", "bright 60", "pause", "play", "mute", "unmute", "art" (the picture of the song). Nothing leaves this PC.
+# Requests: "" (read), "vol 30", "bright 60", "pause", "play", "seek 95" (seconds from the start), "mute", "unmute", "art" (the picture of the song). Nothing leaves this PC.
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
@@ -68,6 +68,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
   try {
     if ($line -eq 'pause' -and $mgr) { $s = $mgr.GetCurrentSession(); if ($s) { [void]$s.TryPauseAsync() } }
     if ($line -eq 'play' -and $mgr) { $s = $mgr.GetCurrentSession(); if ($s) { [void]$s.TryPlayAsync() } }
+    if ($line -match '^seek (\d+)$' -and $mgr) { $s = $mgr.GetCurrentSession(); if ($s) { [void]$s.TryChangePlaybackPositionAsync([long]$Matches[1] * 10000000) } }
     if ($line -eq 'mute' -or $line -eq 'unmute') { [Vol]::Mute($line -eq 'mute') }
     if ($line -match '^vol (\d+)$') { [Vol]::Set([int]$Matches[1]) }
     if ($line -match '^bright (\d+)$') {
@@ -106,7 +107,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     }
     if ($s) {
       $p = Wait-Op ($s.TryGetMediaPropertiesAsync()) $pt
-      $tl = $s.GetTimelineProperties(); $playing = [string]$s.GetPlaybackInfo().PlaybackStatus -eq 'Playing'
+      $tl = $s.GetTimelineProperties(); $info = $s.GetPlaybackInfo(); $playing = [string]$info.PlaybackStatus -eq 'Playing'
+      $out.canseek = [bool]$info.Controls.IsPlaybackPositionEnabled; $out.cannext = [bool]$info.Controls.IsNextEnabled; $out.canprevious = [bool]$info.Controls.IsPreviousEnabled
       $pos = $tl.Position.TotalSeconds
       if ($playing -and $tl.LastUpdatedTime.Year -gt 2000) { $pos += ([DateTimeOffset]::Now - $tl.LastUpdatedTime).TotalSeconds }
       $out.title = $p.Title; $out.artist = $p.Artist; $out.playing = $playing; $out.position = [math]::Round($pos, 2); $out.length = $tl.EndTime.TotalSeconds
