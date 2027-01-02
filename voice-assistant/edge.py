@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import math
 
 import numpy as np
@@ -29,6 +30,7 @@ def smooth(t: float) -> float:
     return t * t * (3 - 2 * t)
 
 
+@functools.lru_cache(160)
 def shape(w: int, h: int, hollow: float, corner: float, right: bool = False) -> Image.Image:
     """The mask of a tab w wide and h high. It leaves the edge in a hollow curve and turns into a round corner; both are
     circles that touch, so there is no edge anywhere. Narrow (still opening), it is a soft bump."""

@@ -245,16 +245,17 @@ Where he sits, and how he looks there
 - Never a guessed number. Not known: empty ring and a dash. Claude command line signed out: the same, and a "Sign in" button in the card.
 - Clicks go through to what is underneath, except on that button. Never over a full-screen app.
 
-## Left notch (reference: a phone's black tab with a tall volume bar, or a coloured sign and its name)
+## Left notch ("Blocks", chosen by the user on 2 January 2027; references: a level of blocks and a phone's side tab on Pinterest)
 - Grows out of the left edge, centred up and down, only when something changes; gone 1.6 s after the last change.
-  25 wide. Hollow 14, corner 15.
-- Volume and brightness: bar 15 x 118, radius 6, #3A3A3C with a white fill from below that glides; the sign at its foot,
-  dark on the white part and white on the dark part. No number.
-- Switches (sound, microphone, camera, airplane mode, Caps Lock, Num Lock): the state it is now in as a 15 sign in the middle, the
-  other state dimmed below it; the name beside the tab, Segoe UI Bold 13, white capitals with a soft dark edge so it reads on any background.
-- Colour says which switch: off for sound and microphone red #FF453A, microphone on green #30D158, camera off purple #BF5AF2,
-  airplane mode orange #FF9F0A, Caps Lock cyan #40C8E0, Num Lock indigo #7D7AFF. Back to normal is light grey.
-- Never takes the mouse. Also shown over full-screen video, where the volume matters most.
+  62 wide, 220 high for a level, 156 for a switch (it glides from one to the other). Hollow 14, corner 18. Black.
+- Volume and brightness: the number 17 semibold, ten blocks 36 x 8.4 (radius 3, 3 apart), white on `#242426`, the sign 14 at the foot.
+- Coming in: the blocks rise one after the other, 18 ms apart, 160 ms each. Changing: the white glides, the block at the top fills from the left, the
+  number counts along. Already at 0 or 100: one small knock of 4.
+- Switches (sound, microphone, camera, airplane mode, Caps Lock, Num Lock): a tile of 40, radius 11, in the very middle with the sign 18; under it the
+  name 10 semibold and "on" or "off" 10. On: the colour rises in the tile. Off: it runs out. The tile comes in from 80 % with a trace of spring.
+- Colours: sound, microphone and camera on green `#2FA37A`; sound and microphone off `#F26B5E`; the locks and airplane mode on white; everything else dark `#242426`.
+- Less motion in Windows: it is simply there. Never takes the mouse. Also shown over full-screen video, where the volume matters most.
+- Windows' own pop-up for the same things is hidden the moment it appears (osd.py). Nothing in Windows is changed: without Buddy it is back.
 
 ## Video colours (reference: the user's picture of a black notch with a red glowing edge)
 - While a video plays in a window you can see, the edge of the top notch glows: a line of 2 just inside its outline, the hollow curves

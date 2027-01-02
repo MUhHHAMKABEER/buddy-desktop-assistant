@@ -236,9 +236,10 @@ everything; `read_documents` false keeps documents out.
 
 **The other notches:** *right edge*: how much of your Claude plan is left, when the mouse comes near; rest on it for both limits.
 It asks the official `claude` command, which must be signed in once (`claude auth login`). *Left edge*: volume, brightness,
-mute, microphone, camera, airplane mode and the lock keys, only when they change. *Circle beside the notch*: the window you
+mute, microphone, camera, airplane mode and the lock keys, only when they change: ten blocks that fill up, or a tile with the sign. *Circle beside the notch*: the window you
 were in before; move near it, one click goes back. Off switches: `side_notch`, `left_notch`, `recent_app`.
-While Buddy runs he carries out the volume keys himself, so Windows' own volume pop-up stays away.
+While Buddy runs, Windows' own pop-up for these stays away: he carries out the volume keys himself and hides the little window the moment
+it appears. Nothing in Windows is changed; without him it is back.
 
 **Asks first:** before closing a window, before a screen timeout that looks odd, and when he isn't sure what he
 heard. Answer "yes" or "no". **Undo:** "undo that" reverses a screen timeout, new folder (if still empty), reminder,

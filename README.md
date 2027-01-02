@@ -37,7 +37,7 @@ talk over him. It runs on an ordinary laptop with no graphics card.
 | "What's new?", "version history" | Every update has a name and a number |
 | "Bye", "leave me alone" | Goes silent at once, until you call him |
 
-Small extras appear only when needed: volume, brightness and mute on the left edge, your Claude plan usage on the right edge,
+Small extras appear only when needed: volume, brightness and switches as blocks on the left edge (Windows' own pop-up stays away), your Claude plan usage on the right edge,
 and a circle beside the notch that takes you back to the last window.
 
 ## Set up

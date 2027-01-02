@@ -5,21 +5,28 @@ from __future__ import annotations
 
 import time
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageColor, ImageDraw
 
 import edge
 import notch
 
-WIDE, TALL, HOLLOW, CORNER, STAY = 25, 168, 14, 15, 1.6
-BAR_W, BAR_H, BAR_R = 15, 118, 6
-GREY, TRACK = "#C9CACF", "#3A3A3C"
-# kind: (sign when on/True, sign when off, colour when True, colour when False, name when True, name when False)
-SWITCH = {"muted": ("\ue74f", "\ue767", "#FF453A", GREY, "SILENT", "SOUND ON"),
-          "mic": ("\uf781", "\ue720", "#FF453A", "#30D158", "MIC OFF", "MIC ON"),
-          "camera": ("\ue722/", "\ue722", "#BF5AF2", "#30D158", "CAMERA OFF", "CAMERA ON"),
-          "airplane": ("\ue709", "\ue709/", "#FF9F0A", GREY, "AIRPLANE MODE", "AIRPLANE MODE OFF"),
-          "caps": ("A", "a", "#40C8E0", GREY, "CAPS LOCK", "CAPS LOCK OFF"),
-          "num": ("1", "1", "#7D7AFF", GREY, "NUM LOCK", "NUM LOCK OFF")}
+WIDE, HOLLOW, CORNER, STAY = 62, 14, 18, 1.6
+TALL = {"level": 220, "switch": 156}
+BLOCKS, BLOCK_W, BLOCK_H, STEP = 10, 36, 8.4, 11.4
+TILE, EMPTY = 40, "#242426"
+GREEN, RED = "#2FA37A", "#F26B5E"
+# kind: (sign when True, sign when False, colour when True, colour when False (None: dark), words when True, words when False)
+SWITCH = {"muted": ("\ue74f", "\ue767", RED, GREEN, ("Sound", "off"), ("Sound", "on")),
+          "mic": ("\uf781", "\ue720", RED, GREEN, ("Mic", "off"), ("Mic", "on")),
+          "camera": ("\ue722/", "\ue722", None, GREEN, ("Camera", "off"), ("Camera", "on")),
+          "airplane": ("\ue709", "\ue709/", notch.WHITE, None, ("Airplane", "on"), ("Airplane", "off")),
+          "caps": ("A", "a", notch.WHITE, None, ("Caps Lock", "on"), ("Caps Lock", "off")),
+          "num": ("1", "1", notch.WHITE, None, ("Num Lock", "on"), ("Num Lock", "off"))}
+
+
+def mix(a: str, b: str, part: float) -> tuple:
+    (r, g, b_), (x, y, z) = ImageColor.getrgb(a), ImageColor.getrgb(b)
+    return round(r + (x - r) * part), round(g + (y - g) * part), round(b_ + (z - b_) * part)
 
 
 def sign(glyph: str, size: int, colour: str) -> Image.Image:
@@ -45,21 +52,31 @@ class LeftNotch:
     def __init__(self, top, on: bool = True) -> None:
         self.top, self.on = top, on
         self.layer = notch.Layer("BuddyLeft", None, through=True)
-        self.kind, self.value, self.until, self.painted = None, None, 0.0, None
-        self.open, self.fill, self.turn = edge.Ease(), edge.Ease(), edge.Ease()
+        self.kind, self.value, self.until, self.painted, self.born = None, None, 0.0, None, 0.0
+        self.open, self.fill, self.turn, self.pop, self.bump, self.tall = (edge.Ease() for _ in range(6))
         self.signs = {}
 
     def show(self, kind: str, value) -> None:
         if kind == "muted" and not value and self.kind == "volume" and time.time() < self.until:
-            return                                               # turning the volume up also unmutes: keep the bar
-        fresh = kind != self.kind or self.open.x < 0.05
+            return                                               # turning the volume up also unmutes: keep the blocks
+        fresh = self.open.to == 0 or self.open.x < 0.05
+        other = fresh or (kind in SWITCH) != (self.kind in SWITCH) or kind != self.kind
+        end = not other and value == self.value and value in (0, 100)
         self.kind, self.value, self.until = kind, value, time.time() + STAY
+        if other:
+            self.born = time.time()                              # its parts come in one after the other
         if kind in SWITCH:
-            self.turn.x, self.turn.v, self.turn.to = 1.0, 0.0, 0.0     # the new state rolls up into the middle
+            self.turn.x, self.turn.v, self.turn.to = 0.0, 0.0, 1.0
+            self.pop.x, self.pop.v, self.pop.to = 0.8, 0.0, 1.0
         else:
             self.fill.to = value / 100
-            if fresh:
-                self.fill.x = self.fill.to
+            if other:
+                self.fill.x, self.fill.v = self.fill.to, 0.0
+            if end:                                              # already as far as it goes: a small knock
+                self.bump.x, self.bump.v, self.bump.to = (1.0 if value else -1.0), 0.0, 0.0
+        self.tall.to = TALL["switch" if kind in SWITCH else "level"]
+        if fresh:
+            self.tall.x, self.tall.v = self.tall.to, 0.0
         self.open.to = 1
 
     def _sign(self, glyph: str, size: int, colour: str) -> Image.Image:
@@ -77,63 +94,81 @@ class LeftNotch:
             self.layer.hide()
             self.painted = None
             return
-        for s in (self.open, self.fill, self.turn):
+        for s in (self.open, self.fill, self.turn, self.pop, self.bump, self.tall):
             if self.top.reduced:
                 s.x = s.to
             else:
                 s.step(dt)
         P = self.top.px
         x0, y0, x1, y1 = self.top._work()
-        out, fill, turn = max(0.0, self.open.x), min(1.0, max(0.0, self.fill.x)), min(1.0, max(0.0, self.turn.x))
-        mid = self.top.clear(False, P(TALL))
-        state = (self.kind, self.value, round(out, 3), round(fill, 3), round(turn, 2), x0, mid)
+        out, age = max(0.0, self.open.x), 9.0 if self.top.reduced else min(9.0, time.time() - self.born)
+        mid = self.top.clear(False, P(TALL["level"]))
+        state = (self.kind, self.value, round(out, 3), round(self.fill.x, 3), round(self.turn.x, 2), round(self.pop.x, 3), round(self.bump.x, 3), round(self.tall.x),
+                 round(min(age, 0.5), 2), x0, mid)
         if state == self.painted and self.layer.shown:
             return
         if self.painted is None:
             self.layer.raise_top()
         self.painted = state
-        frame = self.draw(out, fill, turn)
+        frame = self.draw(out, age)
         self.layer.paint(frame, x0, mid - frame.height // 2)
 
-    def draw(self, out: float, fill: float, turn: float) -> Image.Image:
+    def draw(self, out: float, age: float = 9.0) -> Image.Image:
         P = self.top.px
-        w, h = P(WIDE), P(TALL)
-        inner = Image.new("RGBA", (w, h), notch.BLACK)
-        cx, cy, label = w / 2 - P(0.5), h / 2, None
-        if self.kind in SWITCH:
-            on, off, c_on, c_off, n_on, n_off = SWITCH[self.kind]
-            this, other = ((on, c_on), (off, c_off)) if self.value else ((off, c_off), (on, c_on))
-            label = n_on if self.value else n_off
-            for (glyph, colour), place, seen in ((this, turn, 1 - 0.65 * turn), (other, 1 + turn * 0.35, 0.35)):
-                s = self._sign(glyph, P(15), colour).copy()
-                s.putalpha(s.getchannel("A").point(lambda v, much=seen: int(v * much)))
-                place = cy - P(9) + P(30) * place
-                inner.alpha_composite(s, (round(cx - s.width / 2), round(place - s.height / 2)))
-        else:
-            bw, bh = P(BAR_W), P(BAR_H)
-            bx, by = round(cx - bw / 2), round(cy - bh / 2)
-            bar, full = Image.new("RGBA", (bw, bh), TRACK), Image.new("RGBA", (bw, bh), notch.WHITE)
-            glyph = "\ue706" if self.kind == "bright" else "\ue992" if not self.value else "\ue993" if self.value < 34 else "\ue994" if self.value < 67 else "\ue995"
-            for layer, colour in ((bar, "#FFFFFF"), (full, "#55565C")):
-                s = self._sign(glyph, P(10), colour)
-                layer.alpha_composite(s, ((bw - s.width) // 2, bh - s.height - P(4)))
-            white = Image.new("L", (bw, bh), 0)
-            white.paste(255, (0, round(bh * (1 - fill)), bw, bh))
-            bar.paste(full, (0, 0), white)
-            bar.putalpha(notch._round_mask(bw, bh, P(BAR_R)))
-            inner.alpha_composite(bar, (bx, by))
-        part = edge.swell(inner, out, P(HOLLOW), P(CORNER))
-        face = notch.font("segoeuib.ttf", P(13))
-        frame = Image.new("RGBA", (w + P(6) + (P(14) + int(face.getlength(label)) + P(10) if label else 0), max(h, part.height)), 0)
-        frame.paste(part, (0, (frame.height - part.height) // 2))
-        h, now = frame.height, part.width
-        if label:
-            words = Image.new("L", frame.size, 0)
-            ImageDraw.Draw(words).text((now + P(12), h / 2 - P(9)), label, font=face, fill=round(255 * edge.smooth((out - 0.5) / 0.5)), anchor="lm")
-            dark = words.filter(ImageFilter.GaussianBlur(P(2))).point(lambda v: min(150, int(v * 1.5)))
-            under = Image.new("RGBA", frame.size, "#000000")
-            under.putalpha(dark)
-            over = Image.new("RGBA", frame.size, notch.WHITE)
-            over.putalpha(words)
-            frame = Image.alpha_composite(Image.alpha_composite(frame, under), over)
-        return frame
+        inner = Image.new("RGB", (P(WIDE), P(self.tall.x) // 2 * 2), notch.BLACK)
+        (self._switch if self.kind in SWITCH else self._level)(inner, age)
+        return edge.swell(inner, out, P(HOLLOW), P(CORNER))
+
+    def _level(self, img: Image.Image, age: float) -> None:
+        """Ten blocks that come in from below one by one and fill up as you turn it; the number counts along."""
+        P, k = self.top.px, 3
+        cx, cy, fill = img.width / 2, img.height / 2, min(1.0, max(0.0, self.fill.x))
+        up, low = round(cy - P(64)), round(cy + P(68))           # only where the blocks are
+        part = Image.new("RGB", (img.width * k, (low - up) * k), notch.BLACK)           # three times as large, so it glides between the pixels
+        d, s = ImageDraw.Draw(part), P(100) / 100 * k
+        wide, high, step = BLOCK_W * s, BLOCK_H * s, STEP * s
+        foot = (cy + P(56) - up) * k - self.bump.x * 4 * s
+        for i in range(BLOCKS):
+            seen = edge.smooth((age - 0.05 - i * 0.018) / 0.16)
+            if seen <= 0:
+                continue
+            y, lit = foot - i * step + (1 - seen) * 7 * s, min(1.0, max(0.0, fill * BLOCKS - i))
+            x = cx * k - wide / 2
+            d.rounded_rectangle((x, y - high, x + wide, y), 3 * s, fill=mix(notch.BLACK, EMPTY, seen))
+            if lit > 0.03:
+                d.rounded_rectangle((x, y - high, x + max(high, wide * lit), y), 3 * s, fill=mix(notch.BLACK, notch.WHITE, seen))
+        img.paste(part.reduce(k), (0, up))
+        seen = edge.smooth(age / 0.18)
+        number = str(round(fill * 100) if abs(self.fill.to - self.fill.x) > 0.015 else self.value)
+        ImageDraw.Draw(img).text((cx, cy - P(73)), number, font=notch.font("seguisb.ttf", P(17)), fill=mix(notch.BLACK, notch.WHITE, seen), anchor="mm")
+        glyph = "\ue706" if self.kind == "bright" else "\ue992" if not self.value else "\ue993" if self.value < 34 else "\ue994" if self.value < 67 else "\ue995"
+        s = self._sign(glyph, P(14), notch.WHITE)
+        img.paste(s, (round(cx - s.width / 2), round(cy + P(77) - s.height / 2)), s.getchannel("A").point(lambda v: int(v * seen)))
+
+    def _switch(self, img: Image.Image, age: float) -> None:
+        """A tile in the very middle with the sign. On: its colour rises in it. Off: the colour runs out."""
+        P = self.top.px
+        on, off, c_on, c_off, n_on, n_off = SWITCH[self.kind]
+        glyph, colour, before, words = (on, c_on, c_off, n_on) if self.value else (off, c_off, c_on, n_off)
+        turn, k = min(1.0, max(0.0, self.turn.x)), 2
+        n, r = P(TILE) * k, P(11) * k
+        level = turn if colour else 1 - turn                     # how high the colour stands
+        faces = []
+        for ground, ink in ((EMPTY, notch.SECOND), (colour or before, notch.BLACK)):
+            face, s = Image.new("RGB", (n, n), ground), self._sign(glyph, P(18) * k, ink)
+            face.paste(s, ((n - s.width) // 2, (n - s.height) // 2), s)
+            faces.append(face)
+        tile = faces[0]
+        top = round(n * (1 - level))
+        if top < n:
+            tile.paste(faces[1].crop((0, top, n, n)), (0, top))
+        size = max(8, round(P(TILE) * self.pop.x))
+        size += (size - img.width) % 2
+        tile, mask = tile.resize((size, size), Image.LANCZOS), notch._round_mask(size, size, round(r / k * size / P(TILE)))
+        cx, cy = img.width // 2, img.height // 2
+        img.paste(tile, (cx - size // 2, cy - size // 2), mask)
+        d, lit = ImageDraw.Draw(img), bool(colour) and colour != RED
+        for i, (word, face, ink) in enumerate(((words[0], "seguisb.ttf", notch.WHITE), (words[1], "segoeui.ttf", notch.WHITE if lit else notch.SECOND))):
+            seen = edge.smooth((age - 0.06 - i * 0.04) / 0.18)
+            if seen > 0:
+                d.text((img.width / 2, cy + P(32 + 13 * i) + (1 - seen) * P(4)), word, font=notch.font(face, P(10)), fill=mix(notch.BLACK, ink, seen), anchor="mm")
