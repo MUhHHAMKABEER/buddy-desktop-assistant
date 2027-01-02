@@ -42,6 +42,7 @@ HISTORY = [
     ("3.6.0", "Doorman", "2 Jan 2027", "A photo of the person at every unlock, kept 7 days on the laptop, and once a day how often; the shelf as a card; only black, soft-square eyes"),
     ("3.6.1", "Doorman", "2 Jan 2027", "No line under the eyes; a file dropped back on him is not opened, he says it is already here; Ishraq, Chasht and Awwabin"),
     ("3.7.0", "Blocks", "2 Jan 2027", "Volume, brightness and the switches as blocks on the left, with motion; Windows' own pop-up stays away"),
+    ("3.8.0", "Speedometer", "2 Jan 2027", "Network speed live, data used today and a real speed test; he tells who unlocked the laptop once he has learned the face"),
 ]
 
 

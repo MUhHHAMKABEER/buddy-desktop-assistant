@@ -104,7 +104,7 @@ n._message(0x0202, 0, lp(px, py)); [b.jobs.get()[2]() for _ in range(b.jobs.qsiz
 b.desk.state["canseek"] = False; tick(3); check("a player that can't jump: no line to pull, no 10 seconds", any(a == "seek" or "10 seconds" in str(a) for _, a in n.hits), False); b.desk.state["canseek"] = True
 b.tab_sheet = lambda tab: {"title": "To do", "rows": [(tab, lambda: said.append("row"), False)], "buttons": []}
 go = lambda: [b.jobs.get()[2]() for _ in range(b.jobs.qsize())]
-n._click(("tab", "todo")); go(); tick(60); check("another tab", (n._view()[0], n._view()[2][0], sum(isinstance(a, tuple) and a[0] == "tab" for _, a in n.hits)), ("panel", "todo", 8))
+n._click(("tab", "todo")); go(); tick(60); check("another tab", (n._view()[0], n._view()[2][0], sum(isinstance(a, tuple) and a[0] == "tab" for _, a in n.hits)), ("panel", "todo", 9))
 b.ui.set(sheet={"title": "To do", "rows": [], "buttons": []}); tick(3); check("a click that changes the list stays in the tab", (n.sheet, n.tab_sheet["rows"]), (None, []))
 n._click(("tab", "home")); tick(40); check("and back", n._view()[2][0], "home"); n._click(("tab", "money")); go(); mouse[:] = [200, 900]; tick(90); check("closed: next time the first tab", (n.panel, n.tab), (False, "home"))
 for answer in ("reply", "listen"):

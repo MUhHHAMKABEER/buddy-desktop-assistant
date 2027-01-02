@@ -247,6 +247,8 @@ def whole(text, **given):
     b.mine["deadlines"] = [d.new("lab 9 report", datetime.now() + timedelta(days=5), False, datetime.now())]
     b.mine["classes"] = [{"what": "class", "at": "09:00", "days": [0]}]
     b.took = None
+    b.meter, b.visits = buddy.netspeed.Meter(tmp / "net.json", lambda: None, lambda *_: None), buddy.visits.Visits(Path(tempfile.gettempdir()) / "buddytest_visits", lambda *_: None)
+    b.speed_test = b._learn_face = b.background = lambda *a: None
     for name in ("find_place", "tab_request", "face_asked", "phone_asked", "whatsapp_news", "remembering", "whats_up", "claude_status", "extra", "plan_and_do", "rules", "leave_you_alone", "undo", "dismiss", "tell_session", "do_steps"):
         real_one = getattr(buddy.Buddy, name)
 
@@ -266,7 +268,7 @@ def whole(text, **given):
     b.on_phone = lambda: False
     b.ask_ai = b.planning = lambda *a: True
     b.print_, b.known = types.SimpleNamespace(ready=lambda: True), types.SimpleNamespace(read=[])
-    for name in ("_left_request", "_class_request", "_due_request", "voice_request"):
+    for name in ("_left_request", "_class_request", "_due_request", "voice_request", "speed_request", "visits_request"):
         def mine(*a, name=name):
             got = getattr(buddy.Buddy, name)(b, *a)
             if got:
@@ -288,9 +290,11 @@ for t, want in {
     "I have to submit my assignment by Wednesday": "_due_request", "when is my lab report due": "_due_request", "show my deadlines": "_due_request", "Buddy, I have a class on Monday at 9": "_class_request", "I have classes from Monday to Friday at 8:30": "_class_request", "Show my timetable": "_class_request",
     "what classes do I have tomorrow": "_class_request", "no class on Monday": "_class_request", "Buddy, open Chrome and search for lab reports": "other", "Open my lab folder": "other", "What time is it?": "other", "Remind me in ten minutes to submit the form": "other", "tell me a joke": "other", "Show my activity": "other",
     "what was I working on yesterday": "other", "close the YouTube tab": "other",
+    "Buddy, how fast is my internet?": "speed_request", "Test my internet speed.": "speed_request", "Network speed": "speed_request", "Buddy, how much data did I use today?": "speed_request", "Is my internet working?": "other",
+    "Buddy, remember my face.": "visits_request", "Forget my face": "visits_request", "Who used my laptop today?": "visits_request", "remember my exam is on Monday": "other", "follow my face": "other",
 }.items():
     got = whole(t)
-    check(f"task: {t}", got if got in ("_left_request", "_class_request", "_due_request", "voice_request") else "other", want)
+    check(f"task: {t}", got if got in ("_left_request", "_class_request", "_due_request", "voice_request", "speed_request", "visits_request") else "other", want)
 # ---------------------------------------------------------------- his parts are put together from several files: no name may be used twice
 parts, twice = [c for c in buddy.Buddy.__mro__ if c not in (object, buddy.Buddy)], []
 for n, c in enumerate(parts):

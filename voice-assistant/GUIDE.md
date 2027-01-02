@@ -130,7 +130,7 @@ unfinished files in Downloads, Desktop and Documents, so he knows how much has a
 **Names he always mishears:** `misheard` in `mine.json`. Example: what "PLAN" sounds like, and ordinary words ("normal") that only mean it right before words like "LMS".
 
 **The control panel:** move the mouse to the left end of the notch and click the circle that comes out (or say "open the notch"). Tabs at the top: Control, Activity,
-Money, Prayers, Timer, To do, Unlocks, News. Control has the song or video with its cover: pause, 10 seconds back or on, and a line you can click or pull to any place. Beside it your
+Money, Prayers, Timer, To do, Network, Unlocks, News. Control has the song or video with its cover: pause, 10 seconds back or on, and a line you can click or pull to any place. Beside it your
 next seven days, below your shelf and newest screenshots. Drop any file on the notch and it stays on the shelf until you take it off with the cross in its corner. The cross never deletes a file, only takes it off the notch. Hold the left button on a file and pull it into a chat or a folder; a click opens it. It closes when the mouse leaves.
 Resting the mouse on the eyes never opens him: you look through him, as long as you like. Also by voice: "skip forward 30 seconds", "rewind", "go to 12:30", "go to the
 middle of the video", "restart the video". "Show my week" reads your week out. The week knows your timetable, deadlines and reminders; real meetings and the Join button
@@ -138,8 +138,13 @@ need the calendar link in `.env`. New songs, screenshots and downloads peek out 
 
 **Lock:** "lock my screen", "lock it", "lock it in five minutes", "don't lock it".
 
+**Network speed:** "network speed" or the Network tab shows what goes through the internet right now and how much today, read from Windows; nothing is sent for that. "How fast is my
+internet?" or "Test speed" measures the line itself: ten seconds of empty data to and from Cloudflare's public speed test, at most about 120 MB. "How much data did I use today?"
+
 **Who used the laptop:** each time the laptop is unlocked or signed in to, he takes one photo with the camera. "Who used my laptop?" or the Unlocks tab shows them,
 and once a day he says how often it was unlocked the day before. The photos stay in `.buddy/visits` in your user folder, never go online and are deleted after 7 days.
+"Remember my face" (sit in front of the camera for a few seconds) lets him tell you from others: the photos and the daily sentence then say who it was. "That was Ali" while the
+photos are open names somebody else, "forget my face" removes it. Only numbers made from the face are kept, in the same folder. It is a good guess, not a lock.
 "Stop taking photos when I unlock" and "turn off the camera" switch it off, "delete the unlock photos" removes them. Off for good: `"unlock_photos": false`.
 If other people use the laptop, tell them about it.
 
@@ -295,7 +300,7 @@ call, dictating, focusing or away. Counted from the notifications Windows shows,
 With two screens, turn your head to the other one and he comes over about a second later. "Stop following my face" turns this and
 the camera off, "follow my face" turns it on again, "which screen am I looking at?" tells you what he sees. He goes by where your head
 points, not by your eyes alone. The camera is shared, so Zoom or WhatsApp can use it at the same time. Pictures stay in memory and are
-never saved or sent. Also `follow_face` in `config.json`. Face finder: YuNet (MIT, `models/yunet`).
+never saved or sent. Also `follow_face` in `config.json`. Face finder: YuNet (MIT, `models/yunet`). Who it is: SFace (`models/sface/face_recognition_sface_2021dec.onnx`, 37 MB, from OpenCV on Hugging Face); without that file he only takes the photos.
 
 ## Tabs in Chrome, Edge and Brave
 - "Open the YouTube tab I already have open": goes to it. If there are several he shows a small numbered picture of each and asks which:

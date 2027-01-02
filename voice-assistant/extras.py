@@ -312,6 +312,7 @@ class Extras:
         self.start_paired()
         self.start_home()
         self.start_visits()
+        self.start_meter()
         self.activity = activity.Activity()
         self.downloads = downloads.Downloads([commands.user_folder(x) for x in ("downloads", "desktop", "documents")], log)
         threading.Thread(target=self.downloads.run, args=(self.arrived,), daemon=True).start()
@@ -364,7 +365,7 @@ class Extras:
             finally:
                 self.in_routine = False
             return True
-        if self.visits_request(t) or self.face_asked(t) or self.tab_request(t) or self.show_request(text, t) or self.contact_request(text, t) or self.paired_request(t) or self.home_request(t) or self.lock_request(t) or self.picked_request(text, t) or self.daily_request(text, t) or self.voice_request(t) or self.more_request(text, t):          # also as a step of the planner
+        if self.visits_request(t) or self.speed_request(t) or self.face_asked(t) or self.tab_request(t) or self.show_request(text, t) or self.contact_request(text, t) or self.paired_request(t) or self.home_request(t) or self.lock_request(t) or self.picked_request(text, t) or self.daily_request(text, t) or self.voice_request(t) or self.more_request(text, t):          # also as a step of the planner
             return True
         where = displays.parse(t)                              # windows or himself to another screen
         if where and self.screens(where) is not False:

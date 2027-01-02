@@ -339,6 +339,37 @@ def faced(path: str, face: list | None, w: int, h: int) -> Image.Image | None:
 _faced: dict = {}
 
 
+def net(P, now: dict | None, test, over, pressed, wide_: int = 0) -> dict:
+    """What goes through the internet right now, the last minute of it, how much today, and the last real test. `now`: netspeed.Meter.now()"""
+    import netspeed
+    now = now or {"on": False, "down": 0, "up": 0, "downs": [0] * 60, "ups": [0] * 60, "today": [0, 0], "last": None, "testing": ""}
+    w, side, gap, tall, top = P(wide_ or notch.OPEN_W), P(10), P(8), P(138), P(4)
+    half, h = (w - 2 * side - gap) // 2, top + 2 * tall + gap + P(12)
+    img = Image.new("RGB", (w, h), notch.BLACK)
+    for name, x, rate, line, sign in (("Download", side, now["down"], now["downs"], "\ue74b"), ("Upload", w - side - half, now["up"], now["ups"], "\ue74a")):
+        value, unit = netspeed.short(rate) if now["on"] else (None, "KB/s")
+        most = max(100_000, *line)
+        graph(P, img, tile(P, img, (x, top, x + half, top + tall), name, "right now" if now["on"] else "no internet", value, (sign, unit), ("a minute ago", "now")), [v / most if v > most * 0.02 else 0 for v in line])
+    y, total = top + tall + gap, sum(now["today"])
+    value, unit = netspeed.size(total)
+    (down, du), (up, uu) = netspeed.size(now["today"][0]), netspeed.size(now["today"][1])
+    tile(P, img, (side, y, w - side, y + tall), "Today", f"{down} {du} down, {up} {uu} up", value, ("\ue774", unit))
+    d, small, bold = ImageDraw.Draw(img), notch.font("segoeui.ttf", P(11)), notch.font("seguisb.ttf", P(12))
+    d.line((side + P(14), y + P(74), w - side - P(14), y + P(74)), fill=notch.TILE_RIM)
+    last, hits = now["last"], []
+    words, note = ({"ping": "Asking for an answer\u2026", "down": "Measuring the download\u2026", "up": "Measuring the upload\u2026"}[now["testing"]], "takes ten seconds") if now["testing"] else \
+        (f"{netspeed.mbit(last['down'])} down, {netspeed.mbit(last['up'])} up, {last['ping']} ms", f"Mbit/s, tested {time.strftime('%d %b, %I:%M %p', time.localtime(last['at'])).lstrip('0').replace(' 0', ' ')}") if last else ("How fast is the line?", "a real test, ten seconds")
+    d.text((side + P(14), y + P(97)), words, font=notch.font("segoeui.ttf", P(13)), fill=notch.WHITE, anchor="lm")
+    d.text((side + P(14), y + P(115)), note, font=small, fill=notch.SECOND, anchor="lm")
+    if not now["testing"]:
+        label = "Test again" if last else "Test speed"
+        box = (w - side - P(38) - int(bold.getlength(label)), y + P(91), w - side - P(14), y + P(121))
+        notch.rounded(img, box, P(15), notch.PRESSED if pressed is test else notch.HOVER if over is test else notch.CHIP)
+        d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), label, font=bold, fill=notch.WHITE, anchor="mm")
+        hits.append((box, test))
+    return {"img": img, "w": w, "h": h, "r": P(notch.OPEN_R), "eyes": (w / 2, -P(12), notch.BLACK), "mark_at": w / 2 + P(52), "hits": hits}
+
+
 def visits(P, got: dict, over, pressed, wide_: int = 0) -> dict:
     """`got`: see visits.visits_data. The number of the chosen day, the last seven days to choose from, and that day's photos."""
     from visits import clock as at_clock

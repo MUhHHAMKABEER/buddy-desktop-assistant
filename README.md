@@ -33,6 +33,7 @@ talk over him. It runs on an ordinary laptop with no graphics card.
 | "Lock it", "lock it in five minutes" | Locks the laptop, now or later |
 | "Who used my laptop?" | One camera photo each time it is unlocked, kept 7 days on the laptop. Off until you switch it on |
 | "Remember my face", "that was Ali" | Then the unlock photos say who it was. Only numbers made from a face are kept, on the laptop. A guess, not a lock |
+| "Network speed", "how fast is my internet?" | What goes through the internet right now, how much today, and a real test when you ask |
 | "What does this mean?" | Explains the words you marked with the mouse, or copied |
 | "Show me the mirror", "what is connected?" | A quick look at yourself; your Bluetooth devices and their battery |
 | "What's new?", "version history" | Every update has a name and a number |
@@ -67,6 +68,7 @@ the memory database, and the mirror all stay on your PC. WhatsApp messages are o
 - **Questions** also send the last few questions and answers, and the few best matches from his memory.
 - **"What's going on", "what's on my screen", "check my latest screenshot" and the camera** send one picture, only when you ask.
 - **Questions about marked or copied text** send those words, only when you ask; what looks like a password is not sent.
+- **A speed test** loads and sends empty data at Cloudflare's public speed test, only when you ask (no key needed).
 - **Cursor tasks** send the task, the open apps and the names of the buttons in the active window.
 
 He clicks only in an app you named, pointed at, or that he opened for the task. Cursor tasks stop on **Esc** or when you move the
