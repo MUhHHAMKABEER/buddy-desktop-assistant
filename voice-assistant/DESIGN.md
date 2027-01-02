@@ -162,6 +162,10 @@ Control:
   under days that have something. Below it the next thing of that day with its time; "Join" in green from 15 minutes before, only for Meet, Zoom, Teams and Webex links.
 - Shelf (3) and Screenshots (4): only when there is something. Click opens, pulling takes the file along. A program is never started, only shown in its folder.
 
+## How he stops talking
+Never with a hard edge. You start talking, or call his name: he goes on with his word for 0.55 s while he gets quieter, on a smooth curve, to nothing.
+"Stop", "bye" or a click: the same in 0.22 s. Nothing new is said in that time.
+
 ## Peek
 Left the picture (46 high), then name and grey line, eyes, right one button (copy, Join) or the moving bars of a song. Waits while the mouse is on it.
 Never over listening, answers, questions or a full-screen app.

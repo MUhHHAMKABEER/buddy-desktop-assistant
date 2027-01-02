@@ -38,6 +38,7 @@ HISTORY = [
     ("3.3.0", "Earshot", "2 Jan 2027", "Shows what connects by Bluetooth, and its battery"),
     ("3.4.0", "Showcase", "2 Jan 2027", "Opens up: song with cover, your week, shelf and screenshots to pull out; new things peek out; mirror; answers about marked text"),
     ("3.5.0", "Cockpit", "2 Jan 2027", "A circle on his left opens the control panel with tabs; videos can be moved, by hand or by voice; lock it, now or later"),
+    ("3.5.1", "Cockpit", "2 Jan 2027", "He trails off when you start talking, instead of breaking off"),
 ]
 
 

@@ -202,7 +202,7 @@ the moment you sign in instead of waiting for the Startup folder.
 **What is going on:** "what's going on" looks at every open window at that moment and tells you what is in each. "What is the
 photo sorter working on" finds the Claude session of that name, also when misheard.
 
-**Talking over him:** just start speaking; he fades out and listens. "Stop" or "no no no" works too. "Repeat what you said" says
+**Talking over him:** just start speaking; he trails off within about half a second and listens. "Stop" or "no no no" works too. "Repeat what you said" says
 the last answer again, also one you cut off. Louder or softer: `voice_volume` in `config.json` (1 = as made).
 
 **This laptop:** "what internet am I connected to", "what is my IP address", "how much Claude usage is left".
