@@ -578,7 +578,7 @@ def draw(P, home: Home, song: tuple | None, at: float | None, length: float, ove
     return {"img": img, "w": w, "h": h, "r": P(notch.OPEN_R), "hits": hits}
 
 
-TABS = (("home", "Control"), ("activity", "Activity"), ("money", "Money"), ("prayers", "Prayers"), ("timer", "Timer"), ("todo", "To do"), ("visits", "Unlocks"), ("news", "News"))
+TABS = (("home", "Control"), ("activity", "Activity"), ("money", "Money"), ("prayers", "Prayers"), ("timer", "Timer"), ("todo", "To do"), ("net", "Network"), ("visits", "Unlocks"), ("news", "News"))
 
 
 def with_tabs(P, c: dict, chosen: str, over, pressed, top: int) -> dict:
@@ -589,8 +589,8 @@ def with_tabs(P, c: dict, chosen: str, over, pressed, top: int) -> dict:
     aside = (w - c["w"]) // 2                                  # a smaller card stands in the middle
     img.paste(c["img"], (aside, up))
     d, hits = ImageDraw.Draw(img), [((x0 + aside, y0 + up, x1 + aside, y1 + up), a) for (x0, y0, x1, y1), a in c["hits"]]
-    wide = [int(bold.getlength(name)) + P(24) for _, name in TABS]
-    gap = P(3)
+    wide = [int(bold.getlength(name)) + P(20) for _, name in TABS]
+    gap = P(2)
     x = (w - sum(wide) - gap * (len(TABS) - 1)) // 2
     for (tab, name), n in zip(TABS, wide):
         box, action = (x, top, x + n, top + tall), ("tab", tab)
@@ -716,7 +716,7 @@ class AtHome:
         """What a tab of the control panel shows; the same cards he shows when asked, without a word."""
         import whatsnew
         try:
-            return {"activity": self.activity_data, "money": self.money_data, "prayers": self.prayer_data, "timer": self.timer_data, "todo": self.todo_data, "visits": self.visits_data, "shelf": self.shelf_data,
+            return {"activity": self.activity_data, "money": self.money_data, "prayers": self.prayer_data, "timer": self.timer_data, "todo": self.todo_data, "visits": self.visits_data, "net": self.speed_data, "shelf": self.shelf_data,
                     "news": lambda: whatsnew.sheet(60)}[tab]()
         except Exception as e:                                  # one broken card must not close the others
             self.home.log(f"Control panel, {tab}: {type(e).__name__}: {e}")

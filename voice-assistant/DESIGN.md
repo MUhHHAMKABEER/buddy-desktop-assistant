@@ -167,6 +167,13 @@ The frame of the Prayers card: the chosen day and its first and last time, how o
 that day's photos: 4 in a row, 84 high, corners 10, cut to the face with its shoulders, the time under each in 11. At most 8; then the last one is dark with "+4" and opens
 the folder. No picture: a chip with the reason ("camera covered"). A photo can be dragged out like a screenshot.
 
+Once he knows faces, the name stands before the time: "You, 8:10 PM", "Ali, 9:02 PM", "Unknown, 9:40 PM". Too long a line is not cut: names are first names.
+
+## Network speed (same tiles as Activity)
+Two half tiles, Download and Upload: the speed right now in dots (the mean of three seconds), KB/s or MB/s in the pill, the last minute as 60 bars. Below, a wide tile:
+today's data in dots with down and up under the name, a thin line, then the last real test in words ("13 down, 6.9 up, 160 ms") and one chip, "Test speed". While it
+measures, the words say which part, and the chip is gone. New numbers once a second, without motion.
+
 ## How he stops talking
 Never with a hard edge. You start talking, or call his name: he goes on with his word for 0.55 s while he gets quieter, on a smooth curve, to nothing.
 "Stop", "bye" or a click: the same in 0.22 s. Nothing new is said in that time.

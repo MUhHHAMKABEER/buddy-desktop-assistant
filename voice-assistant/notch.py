@@ -993,6 +993,10 @@ class NotchWindow:
         pending = getattr(self.b, "pending", None)
         return bool(pending and time.time() - pending[1] < 60)
 
+    def _net_words(self) -> tuple:
+        now = self.b.net_speed() if hasattr(self.b, "net_speed") else None
+        return (now["n"], now["testing"]) if now else (0, "")
+
     def _view(self) -> tuple:
         """(name, what was said, the words)"""
         now, busy = time.time(), self.mood in ("listen", "think")
@@ -1002,6 +1006,8 @@ class NotchWindow:
         if self.sheet and (not busy or answering) and not self._asking():
             t = self.b.timer_now() if self.sheet.get("timer") else None
             if t or not self.sheet.get("timer"):
+                if self.sheet.get("net"):                      # its numbers change every second
+                    return "sheet", None, (self.sheet_id, *self._net_words())
                 if self.sheet.get("home"):
                     return "sheet", None, (self.sheet_id, *self._home_words())
                 return "sheet", None, (self.sheet_id, max(0, round(t["left"])), t["paused"], t["total"]) if t else self.sheet_id
@@ -1031,7 +1037,7 @@ class NotchWindow:
             return "line", None, "Working on it"
         if self.panel:
             timer = self.b.timer_now() if self.tab == "timer" and hasattr(self.b, "timer_now") else None
-            return "panel", None, ("home", *self._home_words()) if self.tab == "home" else (self.tab, self.tab_id, timer and (round(timer["left"]), timer["paused"], timer["total"]))
+            return "panel", None, ("home", *self._home_words()) if self.tab == "home" else (self.tab, self.tab_id, *(self._net_words() if self.tab == "net" else ()), timer and (round(timer["left"]), timer["paused"], timer["total"]))
         lyric = self.b.desk.lyric() if hasattr(self.b, "desk") else None
         if lyric:
             return "line", None, lyric
@@ -1316,6 +1322,8 @@ class NotchWindow:
             return cards.prayers(P, sheet["prayers"], wide)
         if sheet.get("shelf"):
             return cards.shelf(P, sheet["shelf"], over, pressed, wide)
+        if sheet.get("net"):
+            return cards.net(P, self.b.net_speed(), sheet["net"]["test"], over, pressed, wide)
         if sheet.get("visits"):
             return cards.visits(P, sheet["visits"], over, pressed, wide)
         if sheet.get("networks") is not None:

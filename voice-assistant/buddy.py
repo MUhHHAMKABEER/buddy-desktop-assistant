@@ -57,6 +57,7 @@ import internet
 import leave
 import lock
 import visits
+import netspeed
 import more
 import lower
 import ambient
@@ -373,7 +374,7 @@ TALK = re.compile(r"^(?:and |so |but )*(?:are you (?:(?:even|really|actually|a|a
                   r"marry|date|get (?:tired|bored|angry|jealous|hungry|scared|lonely)|have (?:feelings|friends|a (?:girlfriend|boyfriend|family|body|heart|soul|favou?rite\b.*))|beat me|be my friend|rap|whistle|wink|juggle|play (?:football|cricket|sports?)|think (?:for yourself|about me))\b(?! (?:chrome|youtube|spotify|this|that|the|my|it|a command|a program)\b)", re.I)
 
 
-class Buddy(Phone, showme.Show, paired.Paired, home.AtHome, lock.Lock, visits.Visitors, picked.Picked, contacts.People, daily.Daily, yourvoice.YourVoice, more.More, internet.Internet, tabs.TabWork, Extras, Assistant):
+class Buddy(Phone, showme.Show, paired.Paired, home.AtHome, lock.Lock, visits.Visitors, netspeed.NetSpeed, picked.Picked, contacts.People, daily.Daily, yourvoice.YourVoice, more.More, internet.Internet, tabs.TabWork, Extras, Assistant):
     together = had_sheet = 0.0
     mic_elsewhere = cap_by_hand = False                    # another app has the microphone; you clicked him or pressed the key
     """Assistant + wake word + the notch + talking + the features in extras.py."""
@@ -1669,6 +1670,12 @@ class Buddy(Phone, showme.Show, paired.Paired, home.AtHome, lock.Lock, visits.Vi
             if fun == "unfunny" or "joke" in t or self.last_said and self.last_said[0] in humor.LINES["joke"]:
                 self.reply(humor.line("joke" if fun == "another" else "unfunny"), mood="laugh", follow_up=True)
                 return
+        if self.speed_request(t):                             # how fast the internet is
+            log("Feature: network speed")
+            return
+        if self.visits_request(t):                            # who unlocked the laptop, "remember my face"
+            log("Feature: unlocks")
+            return
         if self.face_asked(t):                                # "follow my face", "stop following me"
             return
         if self.tab_request(t):                               # "the YouTube tab I have open", "close tab 2"
