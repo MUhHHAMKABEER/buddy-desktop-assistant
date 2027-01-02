@@ -311,6 +311,7 @@ class Extras:
         self.start_daily()
         self.start_paired()
         self.start_home()
+        self.start_visits()
         self.activity = activity.Activity()
         self.downloads = downloads.Downloads([commands.user_folder(x) for x in ("downloads", "desktop", "documents")], log)
         threading.Thread(target=self.downloads.run, args=(self.arrived,), daemon=True).start()
@@ -363,7 +364,7 @@ class Extras:
             finally:
                 self.in_routine = False
             return True
-        if self.face_asked(t) or self.tab_request(t) or self.show_request(text, t) or self.contact_request(text, t) or self.paired_request(t) or self.home_request(t) or self.lock_request(t) or self.picked_request(text, t) or self.daily_request(text, t) or self.voice_request(t) or self.more_request(text, t):          # also as a step of the planner
+        if self.visits_request(t) or self.face_asked(t) or self.tab_request(t) or self.show_request(text, t) or self.contact_request(text, t) or self.paired_request(t) or self.home_request(t) or self.lock_request(t) or self.picked_request(text, t) or self.daily_request(text, t) or self.voice_request(t) or self.more_request(text, t):          # also as a step of the planner
             return True
         where = displays.parse(t)                              # windows or himself to another screen
         if where and self.screens(where) is not False:
@@ -1453,8 +1454,25 @@ class Extras:
             self.sheet(f"Files: {a or b}", rows, f"I found {len(found)}. Click one to see it in its folder.")
         self.background("Searching your files...", work)
 
+    @staticmethod
+    def _kept(path: str) -> str:
+        """A file out of a zip or a chat lies in a folder that Windows empties: a copy of it stays."""
+        import shutil
+        import tempfile
+        from_, temp = os.path.realpath(path), os.path.realpath(tempfile.gettempdir())
+        if not from_.lower().startswith(temp.lower() + os.sep) or not os.path.isfile(path):
+            return path
+        to = Path.home() / ".buddy" / "shelf" / f"{int(time.time() * 1000) % 10**9}"
+        try:
+            to.mkdir(parents=True, exist_ok=True)
+            return str(shutil.copy2(path, to))
+        except OSError as e:
+            log(f"Shelf: kept where it is ({type(e).__name__})")
+            return path
+
     def dropped(self, paths: list[str]) -> None:
         """Files dropped on the notch go on the shelf. Nothing is read or sent until you click a button."""
+        paths = [self._kept(p) for p in paths]
         for p in paths:
             if not any(x["value"] == p for x in self.mine["shelf"]):
                 self.mine["shelf"].append({"kind": "file", "value": p})
@@ -1490,20 +1508,28 @@ class Extras:
         ok, say = ai.look(question, out.getvalue(), self.cfg)
         self.reply(say, mood="happy" if ok else "sad", private=True)
 
-    def _shelf_sheet(self) -> None:
-        def take(item):
+    def shelf_data(self) -> dict:
+        """The shelf as a card: pull a file out, click to open it, the cross takes it off. Your own file is never touched."""
+        def off(item):
             def go():
-                if item["kind"] == "text":
-                    self._copy(item["value"])
-                else:
-                    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                                    "Set-Clipboard -LiteralPath $env:BUDDY_FILE"], timeout=20,
-                                   env=dict(os.environ, BUDDY_FILE=item["value"]), creationflags=subprocess.CREATE_NO_WINDOW)
-                    self.ui.set(level=("File copied. Paste it anywhere", None))
+                if item in self.mine["shelf"]:
+                    self.mine["shelf"].remove(item)
+                    self.keep_mine()
+                self._shelf_sheet()
             return go
-        rows = [(Path(x["value"]).name if x["kind"] == "file" else " ".join(x["value"].split())[:90], take(x), None)
-                for x in self.mine["shelf"][::-1]]
-        self.ui.set(sheet={"title": "Shelf (click to copy)", "rows": rows, "buttons": [("Empty shelf", self._empty_shelf)]})
+
+        def copy(item):
+            def go():
+                self._copy(item["value"])
+                self.ui.set(level=("Copied. Paste it anywhere", None))
+            return go
+        rows = [{"path": x["value"], "name": Path(x["value"]).name, "off": off(x)} if x["kind"] == "file" else
+                {"text": " ".join(x["value"].split())[:200], "name": "copied text", "off": off(x), "copy": copy(x)}
+                for x in self.mine["shelf"][::-1] if x["kind"] == "text" or os.path.exists(x["value"])]
+        return {"title": "Shelf", "rows": [], "buttons": [], "stay": 60, "shelf": {"list": rows, "empty": self._empty_shelf}}
+
+    def _shelf_sheet(self) -> None:
+        self.ui.set(sheet=self.shelf_data())
 
     def _empty_shelf(self) -> None:
         self.mine["shelf"] = []
@@ -1515,7 +1541,7 @@ class Extras:
             self.reply("Your shelf is empty. Drop a file on me, or say: keep what I copied.", follow_up=True)
             return
         self._shelf_sheet()
-        self.reply("Here's your shelf. Click something to copy it.", private=True)
+        self.reply("Here's your shelf. Pull a file into any app.", private=True)
 
     def shelf_clear(self, *_):
         self._empty_shelf()

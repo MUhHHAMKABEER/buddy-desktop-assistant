@@ -7,6 +7,8 @@ Kept in memory.json: told = the newest number you were shown, news_from = where 
 import versions
 
 GUIDE = [
+    {"n": 13, "sign": "\ue785", "name": "Who was here", "lines": ["A photo each time the laptop is unlocked. They stay here, for 7 days."], "short": "A photo at every unlock", "say": ["Who used my laptop?"]},
+    {"n": 13, "sign": "\ue8b7", "name": "Shelf", "lines": ["Drop files on me. Pull them out in any other app."], "short": "Drop files on me", "say": ["Show my shelf"]},
     {"n": 12, "sign": "\ue9e9", "name": "Control panel", "lines": ["Click the circle on my left. Song, week, files, and tabs for everything else."], "short": "The circle on my left", "say": ["Open the notch"]},
     {"n": 12, "sign": "\ue768", "name": "Move in a video", "lines": ["Pull the line in the control panel, or say: skip forward 30 seconds."], "short": "\u201cRewind\u201d, \u201cgo to 2:30\u201d", "say": []},
     {"n": 12, "sign": "\ue72e", "name": "Lock", "lines": ["Say: lock it. Or: lock it in five minutes."], "short": "\u201cLock it\u201d", "say": []},

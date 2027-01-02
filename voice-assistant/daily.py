@@ -610,7 +610,7 @@ class Daily:
         while True:
             time.sleep(1)
             now = datetime.now()
-            for part in (lambda: self._alarm_tick(last, now),) + (tuple((lambda f=f: f(now)) for f in (self._prayer_tick, self._birthday_tick, self._trip_tick, self._money_tick, self._missed_tick))
+            for part in (lambda: self._alarm_tick(last, now),) + (tuple((lambda f=f: f(now)) for f in (self._prayer_tick, self._birthday_tick, self._trip_tick, self._money_tick, self._missed_tick, self._visits_tick))
                                                                   if time.time() - slow > 20 else ()):
                 try:
                     part()

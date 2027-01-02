@@ -56,6 +56,7 @@ import know
 import internet
 import leave
 import lock
+import visits
 import more
 import lower
 import ambient
@@ -372,7 +373,7 @@ TALK = re.compile(r"^(?:and |so |but )*(?:are you (?:(?:even|really|actually|a|a
                   r"marry|date|get (?:tired|bored|angry|jealous|hungry|scared|lonely)|have (?:feelings|friends|a (?:girlfriend|boyfriend|family|body|heart|soul|favou?rite\b.*))|beat me|be my friend|rap|whistle|wink|juggle|play (?:football|cricket|sports?)|think (?:for yourself|about me))\b(?! (?:chrome|youtube|spotify|this|that|the|my|it|a command|a program)\b)", re.I)
 
 
-class Buddy(Phone, showme.Show, paired.Paired, home.AtHome, lock.Lock, picked.Picked, contacts.People, daily.Daily, yourvoice.YourVoice, more.More, internet.Internet, tabs.TabWork, Extras, Assistant):
+class Buddy(Phone, showme.Show, paired.Paired, home.AtHome, lock.Lock, visits.Visitors, picked.Picked, contacts.People, daily.Daily, yourvoice.YourVoice, more.More, internet.Internet, tabs.TabWork, Extras, Assistant):
     together = had_sheet = 0.0
     mic_elsewhere = cap_by_hand = False                    # another app has the microphone; you clicked him or pressed the key
     """Assistant + wake word + the notch + talking + the features in extras.py."""

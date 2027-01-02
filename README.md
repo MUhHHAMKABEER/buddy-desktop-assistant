@@ -31,6 +31,7 @@ talk over him. It runs on an ordinary laptop with no graphics card.
 | Click the circle beside him | The control panel: song, week, files, activity, money, prayers, timer, to-do list and news, each in a tab |
 | "Skip forward 30 seconds", "go to 2:30" | Moves in the video or song that plays |
 | "Lock it", "lock it in five minutes" | Locks the laptop, now or later |
+| "Who used my laptop?" | One camera photo each time it is unlocked, kept 7 days on the laptop. Off until you switch it on |
 | "What does this mean?" | Explains the words you marked with the mouse, or copied |
 | "Show me the mirror", "what is connected?" | A quick look at yourself; your Bluetooth devices and their battery |
 | "What's new?", "version history" | Every update has a name and a number |
@@ -50,7 +51,7 @@ and a circle beside the notch that takes you back to the last window.
 
 The natural voices, the face finder (YuNet) and the model that tells your voice from others (WeSpeaker) are separate downloads that are
 not in this repository. Without them he uses the Windows voice, doesn't follow your head, and listens to everyone. Following your head
-from screen to screen keeps the camera on, so it is off here: `follow_face` in `config.json`. The camera
+from screen to screen keeps the camera on, so it is off here: `follow_face` in `config.json`. Photos at every unlock are off too: `unlock_photos`. Tell the people who use your laptop before you switch them on. The camera
 name in `config.json` (`camera`) may need changing to yours.
 
 All commands and settings are in the [guide](voice-assistant/GUIDE.md), the look in [DESIGN.md](voice-assistant/DESIGN.md),

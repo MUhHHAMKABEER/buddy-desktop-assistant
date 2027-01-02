@@ -89,6 +89,7 @@
   "tell_offline": true,
   "humour": 2,
   "follow_face": false,
+  "unlock_photos": false,
   "voice_name": "peter",
   "voice_speed": 1.0,
   "voice_room": 0.25,
